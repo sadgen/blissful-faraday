@@ -61,6 +61,9 @@ export default function MobileControlSheet({
   setPersonFilter,
   accountFilter = '',
   onSelectAccount,
+  pinnedAccounts = {},
+  onUnpinTile,
+  onClearAllPins,
   onOpenGridView,
 }) {
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
@@ -377,6 +380,9 @@ export default function MobileControlSheet({
                     // 多选勾选：保持抽屉打开便于连续勾选
                     onSelectAccount && onSelectAccount(u);
                   }}
+                  pinnedAccounts={pinnedAccounts}
+                  onUnpinTile={onUnpinTile}
+                  onClearAllPins={onClearAllPins}
                   maxHeight={260}
                 />
               </div>

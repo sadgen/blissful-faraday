@@ -6,6 +6,50 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Blissful Faraday - 极简高动态平铺图片集播放系统</title>
     <meta name="description" content="Blissful Faraday: 一款设计精美、高画质多窗口平铺的本地图片集自动播放系统。支持动态网格调节、全局与局部的播放速度控制、以及本地文件夹智能读取。" />
+    <!-- 本页面禁止下载类扩展（迅雷等）注入悬浮球/悬浮条：CSS 兜底 + MutationObserver 即时移除。
+         只按 xunlei/thunder 特征匹配，不影响其他扩展与本站自身元素。 -->
+    <style>
+      [id*="xunlei" i], [class*="xunlei" i],
+      [id*="thunder" i], [class*="thunder" i],
+      iframe[src*="xunlei"], iframe[src*="thunder"] { display: none !important; }
+    </style>
+    <script>
+      (function () {
+        var KILL = /xunlei|thunder/i;
+        function hostile(el) {
+          if (!(el instanceof Element)) return false;
+          var cls = typeof el.className === 'string' ? el.className : '';
+          if (KILL.test(el.id || '') || KILL.test(cls)) return true;
+          if (el.tagName === 'IFRAME' && KILL.test(el.getAttribute('src') || '')) return true;
+          return false;
+        }
+        function sweep(root) {
+          if (!root.querySelectorAll) return;
+          var nodes = root.querySelectorAll('[id*="xunlei" i],[class*="xunlei" i],[id*="thunder" i],[class*="thunder" i],iframe[src*="xunlei"],iframe[src*="thunder"]');
+          for (var i = 0; i < nodes.length; i++) nodes[i].remove();
+        }
+        sweep(document);
+        var obs = new MutationObserver(function (muts) {
+          for (var i = 0; i < muts.length; i++) {
+            var added = muts[i].addedNodes;
+            for (var j = 0; j < added.length; j++) {
+              var n = added[j];
+              if (n.nodeType !== 1) continue;
+              if (hostile(n)) { n.remove(); continue; }
+              sweep(n);
+            }
+          }
+        });
+        if (document.documentElement) {
+          obs.observe(document.documentElement, { childList: true, subtree: true });
+        } else {
+          document.addEventListener('DOMContentLoaded', function () {
+            sweep(document);
+            obs.observe(document.documentElement, { childList: true, subtree: true });
+          });
+        }
+      })();
+    </script>
     <!-- Modern Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

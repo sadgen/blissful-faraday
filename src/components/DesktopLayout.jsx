@@ -87,6 +87,8 @@ export default function DesktopLayout({
   pinnedAccounts = {},
   tileCollectionsMap = {},
   onToggleTilePin,
+  onUnpinTile,
+  onClearAllPins,
   dirResetKey,
   onQueueDelete,
 }) {
@@ -441,6 +443,9 @@ export default function DesktopLayout({
           setPersonFilter={setPersonFilter}
           accountFilter={accountFilter}
           onSelectAccount={onSelectAccount}
+          pinnedAccounts={pinnedAccounts}
+          onUnpinTile={onUnpinTile}
+          onClearAllPins={onClearAllPins}
           onOpenGridView={() => setIsGridViewOpen(true)}
         />
       )}

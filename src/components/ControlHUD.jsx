@@ -46,6 +46,9 @@ export default function ControlHUD({
   setPersonFilter,
   accountFilter = [],
   onSelectAccount,
+  pinnedAccounts = {},
+  onUnpinTile,
+  onClearAllPins,
   onOpenGridView,
 }) {
   const [isAccountsOpen, setIsAccountsOpen] = useState(false);
@@ -315,16 +318,19 @@ export default function ControlHUD({
           <button
             ref={accountBtnRef}
             onClick={() => setIsAccountsOpen(v => !v)}
-            title={accountFilter.length ? `当前只看 ${accountFilter.length} 个账号，点击管理` : '选择账号（可多选），只播放勾选账号的帖子'}
+            title={[
+              accountFilter.length ? `当前只看 ${accountFilter.length} 个账号` : '选择账号（可多选），只播放勾选账号的帖子',
+              Object.keys(pinnedAccounts).length ? `已固定 ${Object.keys(pinnedAccounts).length} 个窗口（📌）` : '',
+            ].filter(Boolean).join('；') + '，点击管理'}
             style={{
-              background: (isAccountsOpen || accountFilter.length) ? 'var(--accent-purple)' : 'rgba(255,255,255,0.05)',
+              background: (isAccountsOpen || accountFilter.length || Object.keys(pinnedAccounts).length) ? 'var(--accent-purple)' : 'rgba(255,255,255,0.05)',
               border: '1px solid rgba(255,255,255,0.08)',
               color: '#fff',
               fontSize: '0.58rem',
               padding: '2px 7px',
               borderRadius: '4px',
               cursor: 'pointer',
-              fontWeight: (isAccountsOpen || accountFilter.length) ? 'bold' : 'normal',
+              fontWeight: (isAccountsOpen || accountFilter.length || Object.keys(pinnedAccounts).length) ? 'bold' : 'normal',
               maxWidth: '95px',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -442,6 +448,9 @@ export default function ControlHUD({
             onSelectAccount={(u) => {
               onSelectAccount && onSelectAccount(u);
             }}
+            pinnedAccounts={pinnedAccounts}
+            onUnpinTile={onUnpinTile}
+            onClearAllPins={onClearAllPins}
             maxHeight="46vh"
           />
         </div>

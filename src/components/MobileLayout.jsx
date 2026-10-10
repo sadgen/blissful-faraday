@@ -170,6 +170,8 @@ export default function MobileLayout({
   pinnedAccounts = {},
   tileCollectionsMap = {},
   onToggleTilePin,
+  onUnpinTile,
+  onClearAllPins,
   onQueueDelete,
 }) {
   const [showZoomSlider, setShowZoomSlider] = useState(false);
@@ -520,6 +522,9 @@ export default function MobileLayout({
         setPersonFilter={setPersonFilter}
         accountFilter={accountFilter}
         onSelectAccount={onSelectAccount}
+        pinnedAccounts={pinnedAccounts}
+        onUnpinTile={onUnpinTile}
+        onClearAllPins={onClearAllPins}
         onOpenGridView={() => setIsGridViewOpen(true)}
       />
 

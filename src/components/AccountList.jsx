@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { RefreshCw, X, Instagram, Download } from 'lucide-react';
+import { RefreshCw, X, Instagram, Download, Pin } from 'lucide-react';
 
 // 相对时间：账号面板里展示"最近更新"
 function relativeTime(ms) {
@@ -108,6 +108,9 @@ function closeAllHarvestPages() {
 export default function AccountList({
   accountFilter = [],
   onSelectAccount,
+  pinnedAccounts = {},
+  onUnpinTile,
+  onClearAllPins,
   dense = false,
   maxHeight = 300,
 }) {
@@ -153,6 +156,11 @@ export default function AccountList({
   const selected = Array.isArray(accountFilter)
     ? accountFilter
     : (accountFilter ? [accountFilter] : []);
+
+  // 窗口固定清单（按窗口号排序）；pins 会随配置持久化，刷新后仍生效
+  const pinnedRows = Object.entries(pinnedAccounts)
+    .filter(([, u]) => typeof u === 'string' && u)
+    .sort((a, b) => Number(a[0]) - Number(b[0]));
 
   const fetchAccounts = useCallback(async () => {
     setLoading(true);
@@ -225,6 +233,75 @@ export default function AccountList({
           <RefreshCw size={dense ? 12 : 14} className={loading ? 'opencode-spin' : ''} />
         </button>
       </div>
+
+      {/* 窗口固定清单：窗口级"只看该账号"（点击窗口上的账号名切换），刷新后仍生效 */}
+      {pinnedRows.length > 0 && (
+        <div
+          style={{
+            display: 'flex', flexDirection: 'column', gap: 4,
+            background: 'rgba(168, 85, 247, 0.08)',
+            border: '1px solid rgba(168, 85, 247, 0.3)',
+            borderRadius: 8,
+            padding: dense ? '5px 7px' : '7px 9px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: dense ? '0.6rem' : '0.68rem', color: '#d8b4fe', display: 'flex', alignItems: 'center', gap: 4, flex: 1, fontWeight: 600 }}>
+              <Pin size={dense ? 10 : 12} /> 窗口固定（刷新后仍生效）
+            </span>
+            <button
+              type="button"
+              onClick={() => onClearAllPins && onClearAllPins()}
+              title="解除所有窗口的固定，全部窗口恢复跟随面板范围播放"
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 3,
+                background: 'rgba(255,255,255,0.06)',
+                border: '1px solid rgba(255,255,255,0.14)',
+                color: 'var(--text-secondary)',
+                fontSize: dense ? '0.55rem' : '0.62rem',
+                padding: dense ? '2px 6px' : '3px 8px',
+                borderRadius: 10,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <X size={dense ? 9 : 11} />
+              清除全部固定
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+            {pinnedRows.map(([tileId, username]) => (
+              <span
+                key={tileId}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 4,
+                  background: 'rgba(168, 85, 247, 0.16)',
+                  border: '1px solid rgba(168, 85, 247, 0.45)',
+                  color: '#d8b4fe',
+                  fontSize: dense ? '0.6rem' : '0.7rem',
+                  padding: dense ? '2px 6px' : '3px 8px',
+                  borderRadius: 12,
+                }}
+              >
+                <Pin size={dense ? 9 : 11} />
+                窗口{Number(tileId) + 1} · @{username}
+                <button
+                  type="button"
+                  onClick={() => onUnpinTile && onUnpinTile(Number(tileId), username)}
+                  title={`解除窗口 ${Number(tileId) + 1} 的固定（恢复跟随面板范围）`}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center',
+                    background: 'transparent', border: 'none',
+                    color: '#d8b4fe', padding: 0, cursor: 'pointer', opacity: 0.75,
+                  }}
+                >
+                  <X size={dense ? 9 : 11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 当前过滤提示：多选时显示已选数量，点击全部清空 */}
       {selected.length > 0 && (

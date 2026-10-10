@@ -437,8 +437,19 @@ export default function App() {
 
   // 窗口级账号固定：tileId -> Instagram 用户名。被固定的窗口只在该账号的图集内
   // 轮换（排序/时间范围/人像过滤仍跟随面板），其余窗口照常按面板范围播放。
-  // 会话级状态，不持久化。点击窗口上的账号名切换固定。
-  const [pinnedAccounts, setPinnedAccounts] = useState({});
+  // 持久化到 localStorage（随 savedConfig），刷新后仍生效；账号被删时自动取消固定。
+  // 点击窗口上的账号名切换固定；面板账号弹层里可单独解除或一键全部清除。
+  const [pinnedAccounts, setPinnedAccounts] = useState(() => {
+    const saved = savedConfig?.pinnedAccounts;
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      const out = {};
+      for (const [k, v] of Object.entries(saved)) {
+        if (/^\d+$/.test(k) && typeof v === 'string' && v) out[k] = v;
+      }
+      return out;
+    }
+    return {};
+  });
   const prevPinnedRef = useRef({});
 
   // 单账号图集列表（固定窗口的播放池）：只按账号过滤，不受面板账号多选影响
@@ -507,6 +518,21 @@ export default function App() {
     });
   }, []);
 
+  // 解除单个窗口的固定（账号弹层里的 ✕ 按钮）
+  const handleUnpinTile = useCallback((tileId, username) => {
+    setPinnedAccounts(prev => {
+      if (prev[tileId] !== username) return prev;
+      const next = { ...prev };
+      delete next[tileId];
+      return next;
+    });
+  }, []);
+
+  // 一键清除全部窗口固定（账号弹层里的"清除全部固定"按钮）
+  const handleClearAllPins = useCallback(() => {
+    setPinnedAccounts({});
+  }, []);
+
   // 固定状态变化：仅调整受影响窗口的当前图集（固定 → 落到该账号池；
   // 取消固定 → 回面板范围列表，当前图集仍有效则不动），其余窗口不受影响
   useEffect(() => {
@@ -573,13 +599,14 @@ export default function App() {
       recentDlDays,
       accountFilter,
       personFilter,
+      pinnedAccounts,
     };
     try {
       localStorage.setItem('blissfulFaradayConfig', JSON.stringify(config));
     } catch (err) {
       console.warn('Failed to save config:', err);
     }
-  }, [tileCount, globalSpeed, globalIsPlaying, globalTransitionEffect, isSyncMode, sortMethod, isAutoTiling, zoomScale, videoSpeed, imageSort, recentPostDays, recentDlDays, accountFilter, personFilter]);
+  }, [tileCount, globalSpeed, globalIsPlaying, globalTransitionEffect, isSyncMode, sortMethod, isAutoTiling, zoomScale, videoSpeed, imageSort, recentPostDays, recentDlDays, accountFilter, personFilter, pinnedAccounts]);
 
   // 范围/人像过滤变化时重新拉取图集列表
   useEffect(() => {
@@ -1137,6 +1164,8 @@ export default function App() {
           pinnedAccounts={pinnedAccounts}
           tileCollectionsMap={tileCollectionsMap}
           onToggleTilePin={handleToggleTilePin}
+          onUnpinTile={handleUnpinTile}
+          onClearAllPins={handleClearAllPins}
           onQueueDelete={queueDelete}
         />
         <UndoToast toasts={toasts} />
@@ -1223,6 +1252,8 @@ export default function App() {
       pinnedAccounts={pinnedAccounts}
       tileCollectionsMap={tileCollectionsMap}
       onToggleTilePin={handleToggleTilePin}
+      onUnpinTile={handleUnpinTile}
+      onClearAllPins={handleClearAllPins}
       onQueueDelete={queueDelete}
     />
     <UndoToast toasts={toasts} />
