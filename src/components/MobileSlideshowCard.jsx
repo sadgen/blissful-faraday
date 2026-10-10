@@ -26,7 +26,7 @@ export default function MobileSlideshowCard({
   fetchCollections,
   onRequestNextCollection,
   onQueueDelete,
-  accountFilter = [],
+  pinnedAccount = null,
   onSelectAccount,
   personFilter = '-',
 }) {
@@ -999,9 +999,9 @@ export default function MobileSlideshowCard({
         >
           {(() => {
             const igAccount = accountOf(currentCollName);
-            // IG 内容：账号名可点击 → 勾选/取消该账号（多选）；其余部分保持原 onTitleClick 行为
+            // IG 内容：账号名可点击 → 固定本卡片只看该账号；其余部分保持原 onTitleClick 行为
             if (igAccount && typeof onSelectAccount === 'function') {
-              const active = Array.isArray(accountFilter) ? accountFilter.includes(igAccount) : accountFilter === igAccount;
+              const isPinned = pinnedAccount === igAccount;
               const rest = prettyCollectionName(currentCollName).replace(`@${igAccount}`, '');
               return (
                 <>
@@ -1011,17 +1011,17 @@ export default function MobileSlideshowCard({
                       e.stopPropagation();
                       onSelectAccount(igAccount);
                     }}
-                    title={active ? `取消勾选 @${igAccount}` : `勾选 @${igAccount}（可多选）`}
+                    title={isPinned ? '取消固定：本卡片恢复跟随面板范围' : `固定本卡片只看 @${igAccount}（其他卡片不受影响）`}
                     style={{
                       cursor: 'pointer',
                       textDecoration: 'underline dotted',
                       textUnderlineOffset: 2,
-                      textDecorationColor: active ? '#d8b4fe' : 'rgba(255,255,255,0.4)',
-                      color: active ? '#d8b4fe' : 'inherit',
-                      fontWeight: active ? 'bold' : 'inherit',
+                      textDecorationColor: isPinned ? '#d8b4fe' : 'rgba(255,255,255,0.4)',
+                      color: isPinned ? '#d8b4fe' : 'inherit',
+                      fontWeight: isPinned ? 'bold' : 'inherit',
                     }}
                   >
-                    @{igAccount}{active ? ' ✓' : ''}
+                    @{igAccount}{isPinned ? ' 📌' : ''}
                   </span>
                   {rest}
                 </>
@@ -1061,7 +1061,7 @@ export default function MobileSlideshowCard({
                         </div>
                       );
                     }
-                    const active = Array.isArray(accountFilter) ? accountFilter.includes(igAccount) : accountFilter === igAccount;
+                    const isPinned = pinnedAccount === igAccount;
                     const rest = full.replace(`@${igAccount}`, '');
                     return (
                       <div style={{ fontSize: '0.7rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#fff' }}>
@@ -1070,17 +1070,17 @@ export default function MobileSlideshowCard({
                             e.stopPropagation();
                             onSelectAccount(igAccount);
                           }}
-                          title={active ? `取消勾选 @${igAccount}` : `勾选 @${igAccount}（可多选）`}
+                          title={isPinned ? '取消固定：本卡片恢复跟随面板范围' : `固定本卡片只看 @${igAccount}（其他卡片不受影响）`}
                           style={{
                             cursor: 'pointer',
                             textDecoration: 'underline dotted',
                             textUnderlineOffset: 2,
-                            textDecorationColor: active ? '#d8b4fe' : 'rgba(255,255,255,0.4)',
-                            color: active ? '#d8b4fe' : '#fff',
-                            fontWeight: active ? 'bold' : 'inherit',
+                            textDecorationColor: isPinned ? '#d8b4fe' : 'rgba(255,255,255,0.4)',
+                            color: isPinned ? '#d8b4fe' : '#fff',
+                            fontWeight: isPinned ? 'bold' : 'inherit',
                           }}
                         >
-                          @{igAccount}{active ? ' ✓' : ''}
+                          @{igAccount}{isPinned ? ' 📌' : ''}
                         </span>
                         {rest}
                       </div>

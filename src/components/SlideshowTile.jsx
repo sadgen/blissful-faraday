@@ -35,7 +35,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
   fetchCollections,
   onRequestNextCollection,
   onQueueDelete,
-  accountFilter = '',
+  pinnedAccount = null,
   onSelectAccount,
   personFilter = '-',
 }, ref) {
@@ -569,7 +569,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
               {(() => {
                 const igAccount = accountOf(currentCollName);
                 const label = `@${collectionInfo?.username || (igAccount || currentCollName) || '选择图片集'}`;
-                // 仅 IG 复合图集（user::postId）提供"只看该账号"点击入口；普通文件夹保持纯文本
+                // 仅 IG 复合图集（user::postId）提供"固定本窗口只看该账号"点击入口；普通文件夹保持纯文本
                 if (!igAccount || typeof onSelectAccount !== 'function') {
                   return (
                     <span style={{ fontSize: '0.8rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -577,22 +577,22 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                     </span>
                   );
                 }
-                const active = Array.isArray(accountFilter) ? accountFilter.includes(igAccount) : accountFilter === igAccount;
+                const isPinned = pinnedAccount === igAccount;
                 return (
                   <span
                     onClick={(e) => { e.stopPropagation(); onSelectAccount(igAccount); }}
                     onMouseDown={(e) => e.stopPropagation()}
-                    title={active ? `取消勾选 @${igAccount}` : `勾选 @${igAccount}（可多选）`}
+                    title={isPinned ? `取消固定：本窗口恢复跟随面板范围` : `固定本窗口只看 @${igAccount}（其他窗口不受影响）`}
                     style={{
                       fontSize: '0.8rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                       cursor: 'pointer',
                       textDecoration: 'underline dotted',
                       textUnderlineOffset: 3,
-                      textDecorationColor: active ? '#d8b4fe' : 'rgba(255,255,255,0.35)',
-                      color: active ? '#d8b4fe' : 'inherit',
+                      textDecorationColor: isPinned ? '#d8b4fe' : 'rgba(255,255,255,0.35)',
+                      color: isPinned ? '#d8b4fe' : 'inherit',
                     }}
                   >
-                    {label}{active ? ' ✓' : ''}
+                    {label}{isPinned ? ' 📌' : ''}
                   </span>
                 );
               })()}

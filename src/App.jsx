@@ -244,6 +244,13 @@ export default function App() {
         setAccountFilter([]);
       }
 
+      // 固定窗口的账号已被删除/清空时自动取消该窗口的固定
+      setPinnedAccounts(prev => {
+        const kept = Object.entries(prev).filter(([, u]) =>
+          nextCollections.some(c => c.name === u || String(c.name || '').startsWith(`${u}::`)));
+        return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept);
+      });
+
       setRawCollections(nextCollections);
       setScanDirectory(nextScanDirectory);
       setInputScanDir(nextScanDirectory);
@@ -384,6 +391,24 @@ export default function App() {
     }));
   }, []);
 
+  // 排序（含 random 洗牌）：面板全局列表与单账号固定列表共用，保证口径一致
+  const sortCollectionItems = useCallback((items) => {
+    const arr = [...items];
+    if (sortMethod === 'name') {
+      arr.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    } else if (sortMethod === 'date') {
+      arr.sort((a, b) => b.mtime - a.mtime);
+    } else if (sortMethod === 'random') {
+      let currentIndex = arr.length, randomIndex;
+      while (currentIndex !== 0) {
+        randomIndex = Math.floor(Math.random() * currentIndex);
+        currentIndex--;
+        [arr[currentIndex], arr[randomIndex]] = [arr[randomIndex], arr[currentIndex]];
+      }
+    }
+    return arr;
+  }, [sortMethod]);
+
   // 1. Process, sort and map collections
   const collections = useMemo(() => {
     if (!rawCollections || rawCollections.length === 0) return [];
@@ -395,25 +420,10 @@ export default function App() {
       ? items.filter(c => accountFilter.some(u => c.name === u || String(c.name || '').startsWith(`${u}::`)))
       : items;
 
-    let result;
-    if (sortMethod === 'name') {
-      result = filtered.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-    } else if (sortMethod === 'date') {
-      result = filtered.sort((a, b) => b.mtime - a.mtime);
-    } else if (sortMethod === 'random') {
-      let currentIndex = filtered.length, randomIndex;
-      while (currentIndex !== 0) {
-        randomIndex = Math.floor(Math.random() * currentIndex);
-        currentIndex--;
-        [filtered[currentIndex], filtered[randomIndex]] = [filtered[randomIndex], filtered[currentIndex]];
-      }
-      result = filtered;
-    } else {
-      result = filtered;
-    }
-    
+    const sorted = sortCollectionItems(filtered);
+
     const seen = new Set();
-    const unique = result.filter(item => {
+    const unique = sorted.filter(item => {
       if (seen.has(item.name)) {
         console.warn(`[App] Duplicate collection found: ${item.name}`);
         return false;
@@ -421,18 +431,63 @@ export default function App() {
       seen.add(item.name);
       return true;
     });
-    
-    return unique.map(item => item.name);
-  }, [rawCollections, sortMethod, randomTrigger, accountFilter]);
 
-  // 账号过滤切换：重置全部窗口为过滤后的前 N 个图集（等效一次目录切换）
+    return unique.map(item => item.name);
+  }, [rawCollections, sortMethod, randomTrigger, accountFilter, sortCollectionItems]);
+
+  // 窗口级账号固定：tileId -> Instagram 用户名。被固定的窗口只在该账号的图集内
+  // 轮换（排序/时间范围/人像过滤仍跟随面板），其余窗口照常按面板范围播放。
+  // 会话级状态，不持久化。点击窗口上的账号名切换固定。
+  const [pinnedAccounts, setPinnedAccounts] = useState({});
+  const prevPinnedRef = useRef({});
+
+  // 单账号图集列表（固定窗口的播放池）：只按账号过滤，不受面板账号多选影响
+  const listForAccount = useCallback((acc) => {
+    if (!acc) return [];
+    const items = (rawCollections || []).filter(c =>
+      c.name === acc || String(c.name || '').startsWith(`${acc}::`));
+    const seen = new Set();
+    const unique = sortCollectionItems(items).filter(item => {
+      if (seen.has(item.name)) return false;
+      seen.add(item.name);
+      return true;
+    });
+    return unique.map(item => item.name);
+  }, [rawCollections, sortCollectionItems]);
+
+  // 每个被固定窗口可用的图集列表（randomTrigger 入 deps：洗牌时同步重排固定池）
+  const tileCollectionsMap = useMemo(() => {
+    void randomTrigger;
+    const map = {};
+    for (const [tid, acc] of Object.entries(pinnedAccounts)) {
+      map[Number(tid)] = listForAccount(acc);
+    }
+    return map;
+  }, [pinnedAccounts, listForAccount, randomTrigger]);
+
+  // 在 base（面板范围的前 N 个）之上叠加固定窗口的当前图集：仍在固定池内则保持，
+  // 否则落到固定池首项
+  const withPinnedTiles = useCallback((base, prevCols) => {
+    const next = [...base];
+    for (const [key, acc] of Object.entries(pinnedAccounts)) {
+      const i = Number(key);
+      if (i >= next.length) continue;
+      const scope = listForAccount(acc);
+      if (scope.length === 0) continue;
+      next[i] = scope.includes(prevCols[i]) ? prevCols[i] : scope[0];
+    }
+    return next;
+  }, [pinnedAccounts, listForAccount]);
+
+  // 账号过滤切换：重置全部窗口为过滤后的前 N 个图集（等效一次目录切换）；
+  // 被固定的窗口保持其固定账号内的当前图集
   useEffect(() => {
     setDirResetKey(k => k + 1);
-    setDisplayedCollections(collections.slice(0, tileCount || collections.length));
+    setDisplayedCollections(prev => withPinnedTiles(collections.slice(0, tileCount || collections.length), prev));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountFilter]);
 
-  // 点击账号名：多选切换（已勾选则取消，未勾选则加入）
+  // 点击账号名（面板）：多选切换（已勾选则取消，未勾选则加入），作用于全局范围
   const handleSelectAccount = useCallback((username) => {
     if (!username) return;
     setAccountFilter(prev => {
@@ -440,6 +495,40 @@ export default function App() {
       return list.includes(username) ? list.filter(u => u !== username) : [...list, username];
     });
   }, []);
+
+  // 点击窗口上的账号名：固定/取消固定"本窗口只看此账号"，只影响该窗口
+  const handleToggleTilePin = useCallback((tileId, username) => {
+    if (!username) return;
+    setPinnedAccounts(prev => {
+      const next = { ...prev };
+      if (next[tileId] === username) delete next[tileId];
+      else next[tileId] = username;
+      return next;
+    });
+  }, []);
+
+  // 固定状态变化：仅调整受影响窗口的当前图集（固定 → 落到该账号池；
+  // 取消固定 → 回面板范围列表，当前图集仍有效则不动），其余窗口不受影响
+  useEffect(() => {
+    const prevPins = prevPinnedRef.current;
+    prevPinnedRef.current = pinnedAccounts;
+    const affected = new Set([...Object.keys(prevPins), ...Object.keys(pinnedAccounts)]);
+    if (affected.size === 0) return;
+    setDisplayedCollections(prevCols => {
+      const next = [...prevCols];
+      for (const key of affected) {
+        const i = Number(key);
+        if (i >= next.length) continue;
+        const acc = pinnedAccounts[key];
+        const scope = acc ? listForAccount(acc) : collections;
+        if (scope.length === 0) continue;
+        if (!scope.includes(next[i])) next[i] = scope[0];
+      }
+      return next;
+    });
+    // collections/listForAccount 故意不列入：只在固定状态变化时调整，避免后台刷新打扰
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinnedAccounts]);
 
   useEffect(() => {
     fetchCollections();
@@ -814,10 +903,11 @@ export default function App() {
     if (prevScanDirRef.current !== scanDirectory) {
       prevScanDirRef.current = scanDirectory;
       setDirResetKey(k => k + 1);
-      setDisplayedCollections(activeCollections);
+      setDisplayedCollections(prev => withPinnedTiles(activeCollections, prev));
     } else if (displayedCollections.length === 0 && activeCollections.length > 0) {
-      setDisplayedCollections(activeCollections);
+      setDisplayedCollections(prev => withPinnedTiles(activeCollections, prev));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanDirectory, activeCollections, displayedCollections.length]);
 
   // Handle folder change for a specific tile slot
@@ -1044,6 +1134,9 @@ export default function App() {
           accountFilter={accountFilter}
           setAccountFilter={setAccountFilter}
           onSelectAccount={handleSelectAccount}
+          pinnedAccounts={pinnedAccounts}
+          tileCollectionsMap={tileCollectionsMap}
+          onToggleTilePin={handleToggleTilePin}
           onQueueDelete={queueDelete}
         />
         <UndoToast toasts={toasts} />
@@ -1127,6 +1220,9 @@ export default function App() {
       accountFilter={accountFilter}
       setAccountFilter={setAccountFilter}
       onSelectAccount={handleSelectAccount}
+      pinnedAccounts={pinnedAccounts}
+      tileCollectionsMap={tileCollectionsMap}
+      onToggleTilePin={handleToggleTilePin}
       onQueueDelete={queueDelete}
     />
     <UndoToast toasts={toasts} />

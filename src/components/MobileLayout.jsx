@@ -166,6 +166,10 @@ export default function MobileLayout({
   setPersonFilter,
   accountFilter = [],
   onSelectAccount,
+  // 卡片级账号固定：tileId -> Instagram 用户名；tileCollectionsMap 为固定卡片的账号内图集池
+  pinnedAccounts = {},
+  tileCollectionsMap = {},
+  onToggleTilePin,
   onQueueDelete,
 }) {
   const [showZoomSlider, setShowZoomSlider] = useState(false);
@@ -191,7 +195,9 @@ export default function MobileLayout({
   }, []);
 
   const filteredCollections = displayedCollections;
-  const tileCollections = collections;
+
+  // 每张卡片可用的图集池：被固定的卡片用其账号内列表，其余用面板范围列表
+  const collectionsForTile = (index) => tileCollectionsMap[index] || collections;
 
   const triggerZoomSliderBriefly = () => {
     setShowZoomSlider(true);
@@ -375,7 +381,7 @@ export default function MobileLayout({
                 <ErrorBoundary key={index} fallbackLabel="该窗口出现异常">
                   <MobileSlideshowCard
                     tileId={index}
-                    collections={tileCollections}
+                    collections={collectionsForTile(index)}
                     displayedCollections={filteredCollections}
                     onCollectionChange={handleCollectionChangeForTile}
                     initialCollectionName={collName}
@@ -399,10 +405,10 @@ export default function MobileLayout({
                     videoSpeed={videoSpeed}
                     imageSort={imageSort}
                     fetchCollections={fetchCollections}
-                    onRequestNextCollection={consumeNext}
+                    onRequestNextCollection={pinnedAccounts[index] ? null : consumeNext}
                     onQueueDelete={onQueueDelete}
-                    accountFilter={accountFilter}
-                    onSelectAccount={onSelectAccount}
+                    pinnedAccount={pinnedAccounts[index] || null}
+                    onSelectAccount={(u) => onToggleTilePin && onToggleTilePin(index, u)}
                     personFilter={personFilter}
                   />
                 </ErrorBoundary>

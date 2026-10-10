@@ -82,6 +82,10 @@ export default function DesktopLayout({
   setPersonFilter,
   accountFilter = [],
   onSelectAccount,
+  // 窗口级账号固定：tileId -> Instagram 用户名；tileCollections 为固定窗口的账号内图集池
+  pinnedAccounts = {},
+  tileCollections = {},
+  onToggleTilePin,
   dirResetKey,
   onQueueDelete,
 }) {
@@ -287,7 +291,7 @@ export default function DesktopLayout({
           {/* Filter tiles */}
           {(() => {
             const filtered = displayedCollections;
-            const tileCollections = collections;
+            const globalCollections = collections;
             const tileDisplayedCollections = displayedCollections;
             // Initialize/reset remaining queue when sort/collections change
             const filterKey = `${collections.length}:${sortMethod}:${dirResetKey}:${activeTileCount}`;
@@ -318,7 +322,7 @@ export default function DesktopLayout({
                   <SlideshowTile
                     ref={el => { if (el) tileActionsRef.current[index] = el; }}
                     tileId={index}
-                    collections={tileCollections}
+                    collections={tileCollections[index] || globalCollections}
                     displayedCollections={tileDisplayedCollections}
                     onCollectionChange={handleCollectionChangeForTile}
                     initialCollectionName={collName}
@@ -340,10 +344,10 @@ export default function DesktopLayout({
                     videoSpeed={videoSpeed}
                     imageSort={imageSort}
                     fetchCollections={fetchCollections}
-                    onRequestNextCollection={consumeNext}
+                    onRequestNextCollection={pinnedAccounts[index] ? null : consumeNext}
                     onQueueDelete={onQueueDelete}
-                    accountFilter={accountFilter}
-                    onSelectAccount={onSelectAccount}
+                    pinnedAccount={pinnedAccounts[index] || null}
+                    onSelectAccount={(u) => onToggleTilePin && onToggleTilePin(index, u)}
                     personFilter={personFilter}
                   />
                 </ErrorBoundary>
