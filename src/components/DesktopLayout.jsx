@@ -82,9 +82,10 @@ export default function DesktopLayout({
   setPersonFilter,
   accountFilter = [],
   onSelectAccount,
-  // 窗口级账号固定：tileId -> Instagram 用户名；tileCollections 为固定窗口的账号内图集池
+  // 窗口级账号固定：pinnedAccounts 为 tileId -> Instagram 用户名，
+  // tileCollectionsMap 为对应窗口的账号内图集池（与 App 的 prop 名保持一致）
   pinnedAccounts = {},
-  tileCollections = {},
+  tileCollectionsMap = {},
   onToggleTilePin,
   dirResetKey,
   onQueueDelete,
@@ -322,7 +323,7 @@ export default function DesktopLayout({
                   <SlideshowTile
                     ref={el => { if (el) tileActionsRef.current[index] = el; }}
                     tileId={index}
-                    collections={tileCollections[index] || globalCollections}
+                    collections={tileCollectionsMap[index] || globalCollections}
                     displayedCollections={tileDisplayedCollections}
                     onCollectionChange={handleCollectionChangeForTile}
                     initialCollectionName={collName}
