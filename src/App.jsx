@@ -7,6 +7,9 @@ import useDeleteUndoManager from './hooks/useDeleteUndoManager';
 import { RefreshCw } from 'lucide-react';
 
 import LoginOverlay from './components/LoginOverlay';
+import CollectionLibrary from './components/CollectionLibrary';
+import { PlaybackSession } from './utils/playbackSession';
+import './library.css';
 
 // Preset grid configurations for each tile count
 const GRID_PRESETS = {
@@ -87,6 +90,12 @@ export default function App() {
   const [globalSpeed, setGlobalSpeed] = useState(savedConfig?.globalSpeed || 5000);
   const [globalIsPlaying, setGlobalIsPlaying] = useState(savedConfig?.globalIsPlaying !== undefined ? savedConfig.globalIsPlaying : true);
   const [globalRefreshTrigger, setGlobalRefreshTrigger] = useState(0);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryVisited, setLibraryVisited] = useState(false);
+  const [playbackRound, setPlaybackRound] = useState(0);
+  const [, setSeenRevision] = useState(0);
+  const sessionRef = useRef(new PlaybackSession());
+  const playbackScopeRef = useRef({});
   const [globalTransitionEffect, setGlobalTransitionEffect] = useState(savedConfig?.globalTransitionEffect || 'none');
   const [isSyncMode, setIsSyncMode] = useState(savedConfig?.isSyncMode !== undefined ? savedConfig.isSyncMode : false);
   const [videoSpeed, setVideoSpeed] = useState(savedConfig?.videoSpeed || 2);
@@ -475,6 +484,28 @@ export default function App() {
     }
     return map;
   }, [pinnedAccounts, listForAccount, randomTrigger]);
+
+  playbackScopeRef.current = { directory: scanDirectory, collections, tileCollectionsMap, displayed: displayedCollections };
+  const requestNextCollection = useCallback((tileId) => {
+    const scope = playbackScopeRef.current;
+    return sessionRef.current.take(scope.directory, scope.tileCollectionsMap[tileId] || scope.collections, scope.displayed);
+  }, []);
+  const markLibraryViewed = useCallback((name) => {
+    const directory = playbackScopeRef.current.directory;
+    if (!sessionRef.current.seen(directory).has(name)) {
+      sessionRef.current.mark(directory, [name]);
+      setSeenRevision(v => v + 1);
+    }
+  }, []);
+  useEffect(() => {
+    sessionRef.current.mark(scanDirectory, displayedCollections);
+  }, [scanDirectory, displayedCollections]);
+  const restartPlaybackRound = () => {
+    sessionRef.current.restart(scanDirectory, displayedCollections);
+    setPlaybackRound(v => v + 1);
+    setSeenRevision(v => v + 1);
+    setGlobalIsPlaying(true);
+  };
 
   // 在 base（面板范围的前 N 个）之上叠加固定窗口的当前图集：仍在固定池内则保持，
   // 否则落到固定池首项
@@ -937,8 +968,24 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanDirectory, activeCollections, displayedCollections.length]);
 
+  // Adding windows consumes unseen albums too; removing windows keeps their history.
+  useEffect(() => {
+    if (!displayedCollections.length || !collections.length) return;
+    const target = Math.min(activeTileCount, collections.length);
+    if (displayedCollections.length === target) return;
+    const next = displayedCollections.slice(0, target);
+    while (next.length < target) {
+      const pool = tileCollectionsMap[next.length] || collections;
+      const name = sessionRef.current.take(scanDirectory, pool, next);
+      if (!name) break;
+      next.push(name);
+    }
+    if (next.length !== displayedCollections.length) setDisplayedCollections(next);
+  }, [activeTileCount, displayedCollections, collections, scanDirectory, tileCollectionsMap]);
+
   // Handle folder change for a specific tile slot
   const handleCollectionChangeForTile = useCallback((tileId, newCollName) => {
+    sessionRef.current.mark(playbackScopeRef.current.directory, [newCollName]);
     setDisplayedCollections(prev => {
       const next = [...prev];
       next[tileId] = newCollName;
@@ -1090,16 +1137,39 @@ export default function App() {
     );
   }
 
+  const libraryControls = (
+    <>
+      {!libraryOpen && <div className="library-mode-dock">
+        <button title="切换到图集库" onClick={() => { setLibraryVisited(true); setLibraryOpen(true); }}>▦ 图集库</button>
+        <button title="清空本次已看记录，重新播放一轮" onClick={restartPlaybackRound}>↻ 新一轮</button>
+      </div>}
+      {libraryVisited && <CollectionLibrary
+        isOpen={libraryOpen} onClose={() => setLibraryOpen(false)}
+        scanDirectory={scanDirectory} sortMethod={sortMethod} setSortMethod={setSortMethod}
+        globalSpeed={globalSpeed} setGlobalSpeed={setGlobalSpeed}
+        globalIsPlaying={globalIsPlaying && isDocumentVisible} setGlobalIsPlaying={setGlobalIsPlaying}
+        globalTransitionEffect={globalTransitionEffect} videoSpeed={videoSpeed} imageSort={imageSort}
+        personFilter={personFilter} setPersonFilter={setPersonFilter}
+        recentPostDays={recentPostDays} setRecentPostDays={setRecentPostDays}
+        recentDlDays={recentDlDays} setRecentDlDays={setRecentDlDays}
+        accountFilter={accountFilter} onSelectAccount={handleSelectAccount}
+        seen={sessionRef.current.seen(scanDirectory)} onViewed={markLibraryViewed} isMobile={isMobile}
+      />}
+    </>
+  );
+
   if (isMobile) {
     return (
       <ErrorBoundary>
+        <div style={{ display: libraryOpen ? 'none' : undefined }} inert={libraryOpen ? '' : undefined}>
         <MobileLayout
+          requestNextCollection={requestNextCollection} playbackRound={playbackRound} libraryOpen={libraryOpen}
           collections={collections}
           displayedCollections={displayedCollections}
           dirResetKey={dirResetKey}
           handleCollectionChangeForTile={handleCollectionChangeForTile}
           globalSpeed={globalSpeed}
-          globalIsPlaying={globalIsPlaying}
+          globalIsPlaying={globalIsPlaying && !libraryOpen}
           isDocumentVisible={isDocumentVisible}
           globalRefreshTrigger={globalRefreshTrigger}
           activeTileCount={activeTileCount}
@@ -1168,6 +1238,8 @@ export default function App() {
           onClearAllPins={handleClearAllPins}
           onQueueDelete={queueDelete}
         />
+        </div>
+        {libraryControls}
         <UndoToast toasts={toasts} />
       </ErrorBoundary>
     );
@@ -1175,7 +1247,9 @@ export default function App() {
 
   return (
     <ErrorBoundary>
+      <div style={{ display: libraryOpen ? 'none' : undefined }} inert={libraryOpen ? '' : undefined}>
       <DesktopLayout
+      requestNextCollection={requestNextCollection} playbackRound={playbackRound} libraryOpen={libraryOpen}
       collections={collections}
       displayedCollections={displayedCollections}
       dirResetKey={dirResetKey}
@@ -1186,7 +1260,7 @@ export default function App() {
       overlappingTiles={overlappingTiles}
       tileIntersections={tileIntersections}
       globalSpeed={globalSpeed}
-      globalIsPlaying={globalIsPlaying}
+      globalIsPlaying={globalIsPlaying && !libraryOpen}
       isDocumentVisible={isDocumentVisible}
       globalRefreshTrigger={globalRefreshTrigger}
       activeTileCount={activeTileCount}
@@ -1256,6 +1330,8 @@ export default function App() {
       onClearAllPins={handleClearAllPins}
       onQueueDelete={queueDelete}
     />
+    </div>
+    {libraryControls}
     <UndoToast toasts={toasts} />
     </ErrorBoundary>
   );

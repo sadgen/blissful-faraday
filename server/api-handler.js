@@ -17,6 +17,8 @@ import bcrypt from 'bcryptjs';
 import { pipeline } from 'node:stream/promises';
 import { Readable, Transform } from 'node:stream';
 import { parseByteRange } from './http-range.js';
+import { LibraryPages } from './library-pages.js';
+const libraryPages = new LibraryPages();
 import * as personDetector from './person-detector.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -999,6 +1001,14 @@ export function createApiHandler() {
           return;
         }
 
+        const libraryMode = url.searchParams.get('library') === '1';
+        const libraryScope = JSON.stringify([activeResourcesDir, ...['sort', 'accounts', 'postDays', 'dlDays', 'person'].map(k => url.searchParams.get(k) || '')]);
+        if (libraryMode && url.searchParams.get('cursor')) {
+          const page = libraryPages.page({ scope: libraryScope, cursor: url.searchParams.get('cursor'), limit: url.searchParams.get('limit') });
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ scanDirectory: activeResourcesDir, ...page }));
+          return;
+        }
         const wantExpand = url.searchParams.get('expand') === 'ig';
         const postDays = parseInt(url.searchParams.get('postDays') || '0', 10) || 0;
         const dlDays = parseInt(url.searchParams.get('dlDays') || '0', 10) || 0;
@@ -1081,9 +1091,11 @@ export function createApiHandler() {
         }
 
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'X-Cache': source });
-        res.end(JSON.stringify({ scanDirectory: activeResourcesDir, collections: outCollections }));
+        res.end(JSON.stringify(libraryMode
+          ? { scanDirectory: activeResourcesDir, ...libraryPages.page({ scope: libraryScope, items: outCollections, sort: url.searchParams.get('sort') || 'date', accounts: url.searchParams.get('accounts') || '', limit: url.searchParams.get('limit') }) }
+          : { scanDirectory: activeResourcesDir, collections: outCollections }));
       } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.writeHead(err.status || 500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: err.message }));
       }
       return;

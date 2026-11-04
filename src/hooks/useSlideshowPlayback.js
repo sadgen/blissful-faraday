@@ -33,8 +33,13 @@ export default function useSlideshowPlayback({
   onStepBeforeStart,
   isLoadingRef,
   slideSwitchedRef,
+  fixedCollection = false,
+  playbackRound = 0,
 }) {
   const [localIsPlaying, setLocalIsPlaying] = useState(true);
+  const [sessionExhausted, setSessionExhausted] = useState(false);
+  useEffect(() => { setSessionExhausted(false); }, [currentCollName]);
+  useEffect(() => { setSessionExhausted(false); setLocalIsPlaying(true); }, [playbackRound]);
   const [localSpeedMult, setLocalSpeedMult] = useState(1);
   const [localTransitionEffect, setLocalTransitionEffect] = useState('');
   const [isWheelPaused, setIsWheelPaused] = useState(false);
@@ -56,7 +61,7 @@ export default function useSlideshowPlayback({
   const durationRef = useRef(globalSpeed / 1);
   durationRef.current = globalSpeed / Math.max(0.1, localSpeedMult);
   const isPlayingRef = useRef(false);
-  isPlayingRef.current = globalIsPlaying && localIsPlaying && !isWheelPaused;
+  isPlayingRef.current = globalIsPlaying && localIsPlaying && !isWheelPaused && !sessionExhausted;
   const isSyncModeRef = useRef(isSyncMode);
   isSyncModeRef.current = isSyncMode;
   const tickRef = useRef(null);
@@ -89,8 +94,10 @@ export default function useSlideshowPlayback({
   // including the only video of a collection — playback end advances the tile)
   // Single-image collections still auto-advance as long as another collection exists to rotate into
   const duration = globalSpeed / localSpeedMult;
-  const hasNextTarget = images.length > 1 || collections.length > 1;
-  const isPlaying = globalIsPlaying && localIsPlaying && !isWheelPaused && images.length > 0 && hasNextTarget && !isCurrentVideo;
+  const hasNextTarget = images.length > 1 || (!fixedCollection && (collections.length > 1 || !!onRequestNextCollection));
+  const isPlaying = globalIsPlaying && localIsPlaying && !isWheelPaused && !sessionExhausted && images.length > 0 && hasNextTarget && !isCurrentVideo;
+
+  isPlayingRef.current = isPlaying;
 
   const resetProgressBar = useCallback(() => {
     setProgressBarReset(true);
@@ -157,6 +164,18 @@ export default function useSlideshowPlayback({
     return allColls[0];
   }, [tileId]);
 
+  const requestNext = useCallback((direction = 1) => {
+    const next = onRequestNextCollection ? onRequestNextCollection() : getNextUniqueCollection(direction);
+    if (!next) {
+      setSessionExhausted(true);
+      return null;
+    }
+    // Block concurrent wheel/timer/video events before the loading effect runs.
+    if (isLoadingRef) isLoadingRef.current = true;
+    currentCollNameRef.current = next;
+    return next;
+  }, [onRequestNextCollection, getNextUniqueCollection, isLoadingRef, currentCollNameRef]);
+
   // --- advanceSlide ---
 
   const advanceSlide = useCallback((direction) => {
@@ -175,11 +194,12 @@ export default function useSlideshowPlayback({
     // 注意：不重置 activeIdx —— 加载期间旧 images 数组仍显示，保持当前帧无缝过渡，
     // 新集首图就绪后由 applyImages 设置真正的起始下标
     if (nextIdx >= currentImages.length) {
-      // Try session-level remaining queue first
-      let nextCollName = onRequestNextCollection ? onRequestNextCollection() : null;
-      if (nextCollName === null || nextCollName === undefined) {
-        nextCollName = getNextUniqueCollection(1);
+      if (fixedCollection) {
+        if (currentImages.length > 1) preloadAndAdvance(0, currentCollNameVal, currentIdx);
+        return;
       }
+      const nextCollName = requestNext(1);
+      if (!nextCollName) return;
       setCurrentCollName(nextCollName);
       if (onCollectionChange) {
         onCollectionChange(tileId, nextCollName);
@@ -197,7 +217,7 @@ export default function useSlideshowPlayback({
     // 不再走"随机换一个图集"的旧逻辑——那会被误认为"向前滚却跳出随机新帖"。
     // 没有可回退的历史时停在原地
     if (nextIdx < 0) {
-      if (onStepBeforeStart && onStepBeforeStart()) return;
+      if (!fixedCollection && onStepBeforeStart && onStepBeforeStart()) return;
       return;
     }
 
@@ -206,7 +226,7 @@ export default function useSlideshowPlayback({
   }, [activeIdx, imagesRef, currentCollNameRef, setOutgoingIdx,
       getNextUniqueCollection, setCurrentCollName, onCollectionChange,
       tileId, setActiveIdx, preloadAndAdvance,
-      displayedCollectionsRef, onRequestNextCollection, onStepBeforeStart]);
+      displayedCollectionsRef, onRequestNextCollection, onStepBeforeStart, fixedCollection, requestNext]);
 
   const advanceSlideRef = useRef(advanceSlide);
   advanceSlideRef.current = advanceSlide;
@@ -232,59 +252,15 @@ export default function useSlideshowPlayback({
   // --- skipToNextCollection ---
 
   const skipToNextCollection = useCallback(() => {
-    // Try the session-level remaining queue first (never-repeats)
-    if (onRequestNextCollection) {
-      const next = onRequestNextCollection();
-      if (next) {
-        setCurrentCollName(next);
-        if (onCollectionChange) {
-          onCollectionChange(tileId, next);
-          if (displayedCollectionsRef.current) {
-            displayedCollectionsRef.current = [...displayedCollectionsRef.current];
-            displayedCollectionsRef.current[tileId] = next;
-          }
-        }
-        // 不重置 activeIdx：加载期间旧画面继续显示，避免闪黑
-        setOutgoingIdx(null);
-        return;
-      }
-    }
-    const nextCollName = getNextUniqueCollection(1);
-    setCurrentCollName(nextCollName);
-    if (onCollectionChange) {
-      onCollectionChange(tileId, nextCollName);
-      // Immediately update ref so rapid consecutive clicks see the change
-      if (displayedCollectionsRef.current) {
-        displayedCollectionsRef.current = [...displayedCollectionsRef.current];
-        displayedCollectionsRef.current[tileId] = nextCollName;
-      }
-    }
+    if (fixedCollection || isLoadingRef?.current) return;
+    const next = requestNext(1);
+    if (!next) return;
+    setCurrentCollName(next);
+    if (onCollectionChange) onCollectionChange(tileId, next);
     setOutgoingIdx(null);
-  }, [getNextUniqueCollection, setCurrentCollName, onCollectionChange, tileId, setOutgoingIdx, displayedCollectionsRef, onRequestNextCollection]);
+  }, [fixedCollection, isLoadingRef, requestNext, setCurrentCollName, onCollectionChange, tileId, setOutgoingIdx]);
 
-  // --- selectRandomCollection ---
-
-  const selectRandomCollection = useCallback(() => {
-    const allColls = collectionsRef.current;
-    if (allColls.length === 0) return;
-    const others = (displayedCollectionsRef.current || []).filter((_, idx) => idx !== tileId);
-    const candidates = allColls.filter(c => !others.includes(c));
-    let chosen;
-    if (candidates.length > 0) {
-      chosen = candidates[Math.floor(Math.random() * candidates.length)];
-    } else {
-      const nonCurrent = allColls.filter(c => c !== currentCollNameRef.current);
-      chosen = (nonCurrent.length > 0 ? nonCurrent : allColls)[Math.floor(Math.random() * (nonCurrent.length || allColls.length))];
-    }
-    setCurrentCollName(chosen);
-    if (onCollectionChange) {
-      onCollectionChange(tileId, chosen);
-      if (displayedCollectionsRef.current) {
-        displayedCollectionsRef.current = [...displayedCollectionsRef.current];
-        displayedCollectionsRef.current[tileId] = chosen;
-      }
-    }
-  }, [tileId, setCurrentCollName, onCollectionChange, displayedCollectionsRef]);
+  const selectRandomCollection = skipToNextCollection;
 
   // --- Initial collection selection ---
 
@@ -371,7 +347,7 @@ export default function useSlideshowPlayback({
     localIsPlaying, setLocalIsPlaying,
     localSpeedMult, setLocalSpeedMult,
     localTransitionEffect, setLocalTransitionEffect,
-    isWheelPaused, isPlaying,
+    isWheelPaused, isPlaying, sessionExhausted,
     barDuration, progressBarReset, resetProgressBar,
     transitionEffect,
     advanceSlide, handleWheel,

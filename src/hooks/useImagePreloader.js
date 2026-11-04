@@ -24,6 +24,8 @@ export default function useImagePreloader({
   imageSort = 'name',
   personFilter = '-',
   slideSwitchedRef,
+  resumeFrame = null,
+  preloadCount = PRELOAD_COUNT,
 }) {
   const [images, setImages] = useState([]);
   // images 数组当前归属的图集名。切集加载期间 currentCollName 已变而 images 还是
@@ -58,7 +60,7 @@ export default function useImagePreloader({
   const shouldStartFromLastRef = useRef(false);
   // 播放历史回跳的落点：{ coll, name }。切集加载完成 applyImages 时消费，
   // 让画面精确落在历史帧上而不是新集首图
-  const pendingStartRef = useRef(null);
+  const pendingStartRef = useRef(resumeFrame);
   const imagesCollRef = useRef('');
   useEffect(() => { imagesCollRef.current = imagesColl; }, [imagesColl]);
   // C4: separate controllers — directory switch vs slide advance must not abort each other
@@ -253,6 +255,7 @@ export default function useImagePreloader({
           const firstIsVideo = isVideoFile(newImages[0]);
 
           const applyImages = () => {
+            if (controller.signal.aborted) return;
             if (timeoutId) clearTimeout(timeoutId);
             // 换集瞬间旧容器整体卸载：先把旧集当前帧留作垫底，盖住新 img 挂载解码空档
             const prevName = imagesRef.current[activeIdxRef.current];
@@ -279,7 +282,7 @@ export default function useImagePreloader({
             setOutgoingIdx(null);
             applyLoadingState(false);
             notifySlideSwitched();
-            preloadImages(startIdx + 1, PRELOAD_COUNT);
+            preloadImages(startIdx + 1, preloadCount);
           };
 
           if (firstIsVideo) {
@@ -329,7 +332,7 @@ export default function useImagePreloader({
         pendingAdvanceRef.current = null;
       }
     };
-  }, [currentCollName, personFilter]);
+  }, [currentCollName, personFilter, imageSort]);
 
   // Preload images ahead of time
   const preloadImages = useCallback((startIdx, count) => {
@@ -368,7 +371,7 @@ export default function useImagePreloader({
       setActiveIdx(nextIdx);
       scheduleOutgoingClear();
       notifySlideSwitched();
-      preloadImages(nextIdx + 1, PRELOAD_COUNT);
+      preloadImages(nextIdx + 1, preloadCount);
       return;
     }
 
@@ -382,7 +385,7 @@ export default function useImagePreloader({
       setActiveIdx(nextIdx);
       scheduleOutgoingClear();
       notifySlideSwitched();
-      preloadImages(nextIdx + 1, PRELOAD_COUNT);
+      preloadImages(nextIdx + 1, preloadCount);
       return;
     }
 
@@ -406,7 +409,7 @@ export default function useImagePreloader({
       setActiveIdx(nextIdx);
       scheduleOutgoingClear();
       notifySlideSwitched();
-      preloadImages(nextIdx + 1, PRELOAD_COUNT);
+      preloadImages(nextIdx + 1, preloadCount);
     };
     const loadFull = () => {
       const img = new Image();

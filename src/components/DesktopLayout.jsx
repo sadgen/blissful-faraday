@@ -91,6 +91,9 @@ export default function DesktopLayout({
   onClearAllPins,
   dirResetKey,
   onQueueDelete,
+  requestNextCollection,
+  playbackRound,
+  libraryOpen = false,
 }) {
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
   const [isGridViewOpen, setIsGridViewOpen] = React.useState(false);
@@ -107,11 +110,6 @@ export default function DesktopLayout({
   const [tilesReady, setTilesReady] = React.useState(new Set());
   const tilesReadyRef = useRef(new Set());
 
-  // Remaining queue: tracks collections that haven't been shown yet this session.
-  // Once a collection is displayed in any tile, it's removed forever — never repeats.
-  const remainingQueueRef = useRef([]);
-  const prevFilterKeyRef = useRef('');
-
   // 键盘快捷键支持：鼠标悬停的瓦片 + 各瓦片通过 ref 暴露的删除动作句柄
   const hoveredTileRef = useRef(null);
   const tileActionsRef = useRef({});
@@ -122,7 +120,7 @@ export default function DesktopLayout({
   // 删除不做键盘快捷键（误按风险高），保留瓦片上的删除按钮 + 10 秒撤销通道
   React.useEffect(() => {
     function handleKeyDown(e) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (libraryOpen || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
 
@@ -144,16 +142,7 @@ export default function DesktopLayout({
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [collections.length, setGlobalIsPlaying]);
-
-  const consumeNext = useCallback(() => {
-    if (remainingQueueRef.current.length > 0) {
-      const next = remainingQueueRef.current[0];
-      remainingQueueRef.current = remainingQueueRef.current.slice(1);
-      return next;
-    }
-    return null;
-  }, []);
+  }, [collections.length, setGlobalIsPlaying, libraryOpen]);
 
   // Stagger initial image loading in batches to avoid overwhelming backend on cold start
   const [batchLoadIdx, setBatchLoadIdx] = React.useState(0);
@@ -296,12 +285,6 @@ export default function DesktopLayout({
             const filtered = displayedCollections;
             const globalCollections = collections;
             const tileDisplayedCollections = displayedCollections;
-            // Initialize/reset remaining queue when sort/collections change
-            const filterKey = `${collections.length}:${sortMethod}:${dirResetKey}:${activeTileCount}`;
-            if (filterKey !== prevFilterKeyRef.current) {
-              prevFilterKeyRef.current = filterKey;
-              remainingQueueRef.current = filtered.slice(activeTileCount);
-            }
             return filtered.map((collName, index) => {
             if (index >= mountedTiles) return null;
             const position = scaledPositions[index] || tilePositions[index] || { left: 20, top: 20, width: 350, height: 467 };
@@ -347,7 +330,8 @@ export default function DesktopLayout({
                     videoSpeed={videoSpeed}
                     imageSort={imageSort}
                     fetchCollections={fetchCollections}
-                    onRequestNextCollection={pinnedAccounts[index] ? null : consumeNext}
+                    onRequestNextCollection={() => requestNextCollection(index)}
+                    playbackRound={playbackRound}
                     onQueueDelete={onQueueDelete}
                     pinnedAccount={pinnedAccounts[index] || null}
                     onSelectAccount={(u) => onToggleTilePin && onToggleTilePin(index, u)}

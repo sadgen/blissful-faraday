@@ -38,10 +38,17 @@ const SlideshowTile = forwardRef(function SlideshowTile({
   pinnedAccount = null,
   onSelectAccount,
   personFilter = '-',
+  playbackRound = 0,
+  fixedCollection = false,
+  resumeFrame = null,
+  onFrameChange,
+  onViewed,
+  onMaximizedChange,
 }, ref) {
   const [currentCollName, setCurrentCollName] = useState(initialCollectionName || '');
   const [isMaximized, setIsMaximized] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
+  const videoElementRef = useRef(null);
 
   // Collection info (Instagram username + full_name)
   const [collectionInfo, setCollectionInfo] = useState(null);
@@ -111,6 +118,8 @@ const SlideshowTile = forwardRef(function SlideshowTile({
     imageSort,
     personFilter,
     slideSwitchedRef,
+    resumeFrame,
+    preloadCount: fixedCollection ? 2 : 5,
   });
 
   // 播放历史回退的稳定代理（historyBack 在下方播放历史区才定义，
@@ -126,7 +135,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
     localIsPlaying, setLocalIsPlaying,
     localSpeedMult, setLocalSpeedMult,
     localTransitionEffect, setLocalTransitionEffect,
-    isPlaying,
+    isPlaying, sessionExhausted,
     barDuration, progressBarReset,
     transitionEffect,
     advanceSlide, handleWheel,
@@ -162,7 +171,28 @@ const SlideshowTile = forwardRef(function SlideshowTile({
     onStepBeforeStart,
     isLoadingRef,
     slideSwitchedRef,
+    fixedCollection, playbackRound,
   });
+
+  const mediaPlaying = globalIsPlaying && localIsPlaying && !sessionExhausted;
+  useEffect(() => {
+    const video = videoElementRef.current;
+    if (!video) return;
+    if (mediaPlaying) video.play().catch(() => {});
+    else video.pause();
+  }, [mediaPlaying, activeIdx, imagesColl]);
+
+  useEffect(() => {
+    if (!onFrameChange || isLoadingImages || imagesColl !== currentCollName || !images[activeIdx]) return;
+    onFrameChange({ coll: imagesColl, name: images[activeIdx], videoTime: 0 });
+  }, [onFrameChange, isLoadingImages, imagesColl, currentCollName, images, activeIdx]);
+
+  useEffect(() => {
+    if (fixedCollection || isLoadingImages || !globalIsPlaying || !currentCollName) return;
+    if (!loadError && (imagesColl !== currentCollName || images.length)) return;
+    const timer = setTimeout(skipToNextCollection, 500);
+    return () => clearTimeout(timer);
+  }, [fixedCollection, isLoadingImages, loadError, images.length, imagesColl, currentCollName, globalIsPlaying, skipToNextCollection]);
 
   // 人像状态一键翻转：当前图片如果是人像转非人像，是非人像转人像（仅对该图生效）
   const handleTogglePerson = async (e) => {
@@ -237,6 +267,18 @@ const SlideshowTile = forwardRef(function SlideshowTile({
   // --- ResizeObserver for parent size ---
   const tileRef = useRef(null);
   const [parentSize, setParentSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    if (!onViewed || isLoadingImages || imagesColl !== currentCollName) return;
+    const media = tileRef.current?.querySelector('.active .slide-image-main');
+    if (media && (media.tagName === 'VIDEO' ? media.readyState >= 1 : media.complete && media.naturalWidth > 0)) onViewed(currentCollName);
+  }, [onViewed, isLoadingImages, imagesColl, currentCollName, activeIdx]);
+  useEffect(() => {
+    onMaximizedChange?.(isMaximized);
+    if (!isMaximized) return;
+    const escape = e => { if (e.key === 'Escape') setIsMaximized(false); };
+    window.addEventListener('keydown', escape);
+    return () => { window.removeEventListener('keydown', escape); onMaximizedChange?.(false); };
+  }, [isMaximized, onMaximizedChange]);
 
   useEffect(() => {
     if (!tileRef.current) return;
@@ -379,6 +421,8 @@ const SlideshowTile = forwardRef(function SlideshowTile({
     togglePerson: () => handleTogglePerson(),
     historyBack: () => historyBack(),
     historyForward: () => historyForward(),
+    previousSlide: () => advanceSlide(-1),
+    nextSlide: () => advanceSlide(1),
   }));
 
   // --- Empty state ---
@@ -426,11 +470,11 @@ const SlideshowTile = forwardRef(function SlideshowTile({
         ...dragTransform,
         ...maskStyle,
       }}
-      onWheel={handleWheel}
-      onMouseDown={handleMouseDownWithMiddle}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseLeave}
+      onWheel={fixedCollection ? undefined : handleWheel}
+      onMouseDown={fixedCollection ? undefined : handleMouseDownWithMiddle}
+      onMouseMove={fixedCollection ? undefined : handleMouseMove}
+      onMouseUp={fixedCollection ? undefined : handleMouseUp}
+      onMouseLeave={fixedCollection ? undefined : handleMouseLeave}
     >
       {/* 1. Image Layers */}
       <div className="slide-image-wrapper" style={{
@@ -484,14 +528,17 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                   isActive ? (
                     <video
                       ref={el => {
+                        videoElementRef.current = el;
                         if (el) {
                           el.playbackRate = videoSpeed;
-                          el.play().catch(() => {});
+                          if (mediaPlaying) el.play().catch(() => {});
+                          else el.pause();
                         }
                       }}
                       src={getImageUrl(imgName)}
                       muted
-                      autoPlay
+                      autoPlay={mediaPlaying}
+                      loop={fixedCollection && images.length === 1}
                       playsInline
                       preload="auto"
                       onError={() => {
@@ -502,17 +549,20 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                           else setActiveIdx(Math.max(0, images.length - 2));
                         }
                       }}
-                      onEnded={() => advanceSlide(1)}
+                      onEnded={() => { if (mediaPlaying) advanceSlide(1); }}
+                      onTimeUpdate={(e) => onFrameChange?.({ coll: imagesColl, name: imgName, videoTime: e.target.currentTime })}
                       onLoadedMetadata={(e) => {
+                        if (resumeFrame?.name === imgName && resumeFrame.videoTime > 0) e.target.currentTime = Math.min(resumeFrame.videoTime, e.target.duration || resumeFrame.videoTime);
+                        onViewed?.(currentCollName);
                         e.target.playbackRate = videoSpeed;
-                        e.target.play().catch(() => {});
+                        if (mediaPlaying) e.target.play().catch(() => {});
                         if (!hasReportedReadyRef.current && onTileReady) {
                           hasReportedReadyRef.current = true;
                           onTileReady(tileId);
                         }
                       }}
                       onCanPlay={(e) => {
-                        e.target.play().catch(() => {});
+                        if (mediaPlaying) e.target.play().catch(() => {});
                       }}
                       className="slide-image-main"
                       style={{
@@ -538,6 +588,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                         }
                       }}
                       onLoad={() => {
+                        onViewed?.(currentCollName);
                         if (!hasReportedReadyRef.current && onTileReady) {
                           hasReportedReadyRef.current = true;
                           onTileReady(tileId);
@@ -550,6 +601,11 @@ const SlideshowTile = forwardRef(function SlideshowTile({
           })
         )}
       </div>
+
+      {fixedCollection && images.length > 0 && <div className="library-cover" title="图集首图">
+        {isVideoFile(images[0]) ? <span>▶</span> : <img src={getImageUrl(images[0])} alt="图集首图" draggable="false" />}
+      </div>}
+      {sessionExhausted && <div className="session-complete-badge">本轮已播完 · 可点「新一轮」继续</div>}
 
       {/* 2. Visual Playback Progress Bar */}
       {isPlaying && !progressBarReset && (
@@ -659,7 +715,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
             display: 'flex', flexDirection: 'column', gap: 10,
             boxShadow: '0 10px 25px rgba(0,0,0,0.5)'
           }}>
-            <div>
+            {!fixedCollection && <div>
               <label style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>
                 更换图片集:
               </label>
@@ -668,7 +724,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                   <option key={name} value={name}>{prettyCollectionName(name)}</option>
                 ))}
               </select>
-            </div>
+            </div>}
             <div>
               <label style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>
                 播放速度倍率:

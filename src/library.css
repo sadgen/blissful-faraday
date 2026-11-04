@@ -1,0 +1,45 @@
+.library-mode-dock { position: fixed; right: 16px; top: 12px; z-index: 110; display: flex; gap: 6px; }
+.library-mode-dock button, .collection-library button, .collection-library select {
+  color: #e2e8f0; background: rgba(20, 25, 39, .96); border: 1px solid rgba(192, 160, 255, .24);
+  border-radius: 8px; padding: 7px 10px; font-size: 12px; cursor: pointer;
+}
+.library-mode-dock button:hover, .collection-library button:hover { background: #302340; border-color: #a78bfa; }
+.collection-library { position: fixed; inset: 0; z-index: 120; flex-direction: column; background: #06080d; color: #e2e8f0; }
+.library-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; background: #10131d; border-bottom: 1px solid #252938; flex-shrink: 0; }
+.library-toolbar strong, .library-toolbar button, .library-toolbar label { display: inline-flex; align-items: center; gap: 6px; }
+.library-toolbar strong { margin-right: auto; font-size: 15px; }
+.library-toolbar small { color: #94a3b8; font-size: 11px; font-weight: normal; }
+.library-toolbar label { color: #94a3b8; font-size: 12px; }
+.library-toolbar input { width: 80px; accent-color: #a78bfa; }
+.library-scroller { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-anchor: none; }
+.library-canvas { position: relative; margin: 12px 16px 0; }
+.library-row { position: absolute; left: 0; right: 0; display: grid; gap: 12px; }
+.library-card { min-width: 0; height: 100%; position: relative; background: #10131d; border-radius: 12px; }
+.library-card .slideshow-tile { border-radius: 12px; isolation: isolate; }
+.library-cover { position: absolute; top: 12px; right: 12px; width: 48px; height: 60px; border-radius: 6px; overflow: hidden; z-index: 5; border: 1px solid rgba(255,255,255,.5); background: #171b27; box-shadow: 0 3px 12px #000a; display: grid; place-items: center; pointer-events: none; }
+.library-cover img { width: 100%; height: 100%; object-fit: cover; }
+.library-card .tile-header { padding-right: 60px; }
+.library-card .tile-title > div { max-width: 100%; }
+.library-card .tile-overlay { pointer-events: none; }
+.library-card .tile-overlay button, .library-card .tile-overlay select, .library-card .tile-overlay input { pointer-events: auto; }
+.library-card .slideshow-tile.maximized { z-index: 500; }
+.library-seen { position: absolute; left: 10px; bottom: 42px; z-index: 6; font-size: 10px; color: #c4b5fd; background: #111827b8; border-radius: 5px; padding: 3px 5px; pointer-events: none; }
+.library-status { min-height: 64px; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 13px; color: #94a3b8; padding: 16px; }
+.session-complete-badge { position: absolute; left: 50%; bottom: 42px; transform: translateX(-50%); z-index: 20; white-space: nowrap; padding: 6px 10px; border: 1px solid #a78bfa66; border-radius: 8px; background: #111827e8; color: #ddd6fe; font-size: 11px; pointer-events: none; }
+.library-account-panel { position: absolute; z-index: 150; top: 74px; right: 16px; bottom: 24px; width: min(380px, calc(100vw - 32px)); overflow-y: auto; background: #10131df5; border: 1px solid #433456; border-radius: 12px; padding: 14px; box-shadow: 0 10px 40px #000a; }
+.library-account-close { margin-bottom: 12px; }
+@media (max-width: 767px) {
+  .library-mode-dock { top: max(8px, env(safe-area-inset-top)); right: 8px; }
+  .library-toolbar { gap: 6px; padding: max(8px, env(safe-area-inset-top)) 8px 8px; max-height: 28vh; overflow-y: auto; }
+  .library-toolbar strong { font-size: 13px; }
+  .library-toolbar button, .library-toolbar select { padding: 6px 7px; }
+  .library-card .tile-overlay { opacity: 1; }
+  .library-card .tile-header { padding: 8px 66px 8px 8px; }
+  .library-card .tile-controls-group { gap: 3px; }
+  .library-card .tile-header .tile-title { display: none; }
+  .library-card .tile-header::before { content: ''; flex: 1; }
+  .library-seen { bottom: 44px; }
+}
+
+.library-card-player { width: 100%; height: 100%; outline: none; }
+.library-card-player:focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; border-radius: 12px; }

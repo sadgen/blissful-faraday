@@ -173,6 +173,9 @@ export default function MobileLayout({
   onUnpinTile,
   onClearAllPins,
   onQueueDelete,
+  requestNextCollection,
+  playbackRound,
+  libraryOpen = false,
 }) {
   const [showZoomSlider, setShowZoomSlider] = useState(false);
   const [isGridViewOpen, setIsGridViewOpen] = useState(false);
@@ -182,19 +185,6 @@ export default function MobileLayout({
   // 注意声明顺序在前：与平铺检视同拍交接时先释放抽屉的哨兵，检视再继承。
   useOverlayBackClose(isSettingsOpen, () => setIsSettingsOpen(false));
   useOverlayBackClose(isGridViewOpen, () => setIsGridViewOpen(false));
-
-  // Remaining queue: tracks collections not yet shown this session (never repeats)
-  const remainingQueueRef = useRef([]);
-  const prevFilterKeyRef = useRef('');
-
-  const consumeNext = useCallback(() => {
-    if (remainingQueueRef.current.length > 0) {
-      const next = remainingQueueRef.current[0];
-      remainingQueueRef.current = remainingQueueRef.current.slice(1);
-      return next;
-    }
-    return null;
-  }, []);
 
   const filteredCollections = displayedCollections;
 
@@ -303,15 +293,6 @@ export default function MobileLayout({
   // Collections to display based on active tile count
   const renderCollections = filteredCollections.slice(0, activeTileCount);
 
-  // Initialize/reset remaining queue when collections/sort change
-  React.useEffect(() => {
-    const filterKey = `${collections.length}:${sortMethod}:${dirResetKey}:${activeTileCount}`;
-    if (filterKey !== prevFilterKeyRef.current) {
-      prevFilterKeyRef.current = filterKey;
-      remainingQueueRef.current = filteredCollections.slice(activeTileCount);
-    }
-  }, [collections, sortMethod, dirResetKey, activeTileCount, filteredCollections]);
-
   // Responsive class for active tile counts
   let gridClass = 'mobile-grid-2';
   if (activeTileCount === 4) {
@@ -407,7 +388,8 @@ export default function MobileLayout({
                     videoSpeed={videoSpeed}
                     imageSort={imageSort}
                     fetchCollections={fetchCollections}
-                    onRequestNextCollection={pinnedAccounts[index] ? null : consumeNext}
+                    onRequestNextCollection={() => requestNextCollection(index)}
+                    playbackRound={playbackRound}
                     onQueueDelete={onQueueDelete}
                     pinnedAccount={pinnedAccounts[index] || null}
                     onSelectAccount={(u) => onToggleTilePin && onToggleTilePin(index, u)}

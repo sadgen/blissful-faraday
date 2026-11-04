@@ -25,6 +25,7 @@ export default function MobileSlideshowCard({
   imageSort = 'name',
   fetchCollections,
   onRequestNextCollection,
+  playbackRound = 0,
   onQueueDelete,
   pinnedAccount = null,
   onSelectAccount,
@@ -37,6 +38,10 @@ export default function MobileSlideshowCard({
   const [activeIdx, setActiveIdx] = useState(0);
   const [outgoingIdx, setOutgoingIdx] = useState(null);
   const [localIsPlaying, setLocalIsPlaying] = useState(true);
+  const [sessionExhausted, setSessionExhausted] = useState(false);
+  const videoElementRef = useRef(null);
+  useEffect(() => { setSessionExhausted(false); }, [currentCollName]);
+  useEffect(() => { setSessionExhausted(false); }, [playbackRound]);
   const [localSpeedMult, setLocalSpeedMult] = useState(1);
   const [localTransitionEffect, setLocalTransitionEffect] = useState('');
   const [progressBarReset, setProgressBarReset] = useState(false);
@@ -354,26 +359,24 @@ export default function MobileSlideshowCard({
   // C1: stable callback — read latest values via refs, no stale closure
   // NOTE: must be declared BEFORE the useEffect hooks below that reference it
   // in their dependency arrays (TDZ: dep arrays are evaluated at render time).
+  const requestNext = () => {
+    if (isLoadingRef.current) return null;
+    const next = onRequestNextCollection ? onRequestNextCollection() : null;
+    if (!next) { setSessionExhausted(true); return null; }
+    isLoadingRef.current = true;
+    currentCollNameRef.current = next;
+    return next;
+  };
+
   const selectRandomCollection = useCallback(() => {
-    const allColls = collectionsRef.current;
-    if (allColls.length === 0) return;
-
-    const otherDisplayedColls = (displayedCollectionsRef.current || []).filter((_, idx) => idx !== tileId);
-    const candidates = allColls.filter(c => !otherDisplayedColls.includes(c));
-
-    let chosenColl;
-    if (candidates.length > 0) {
-      chosenColl = candidates[Math.floor(Math.random() * candidates.length)];
-    } else {
-      const otherColls = allColls.filter(c => c !== currentCollNameRef.current);
-      chosenColl = otherColls.length > 0 ? otherColls[Math.floor(Math.random() * otherColls.length)] : allColls[0];
-    }
-
-    setCurrentCollName(chosenColl);
-    if (onCollectionChange) {
-      onCollectionChange(tileId, chosenColl);
-    }
-  }, [tileId, onCollectionChange]);
+    const next = requestNext();
+    if (!next) return;
+    isLoadingRef.current = true;
+    currentCollNameRef.current = next;
+    setCurrentCollName(next);
+    if (onCollectionChange) onCollectionChange(tileId, next);
+    setOutgoingIdx(null);
+  }, [onRequestNextCollection, onCollectionChange, tileId]);
 
   // Initial assignment
   useEffect(() => {
@@ -425,11 +428,11 @@ export default function MobileSlideshowCard({
 
   const duration = globalSpeed / localSpeedMult;
   // Single-image collections still auto-advance as long as another collection exists to rotate into
-  const hasNextTarget = images.length > 1 || collections.length > 1;
+  const hasNextTarget = images.length > 1 || collections.length > 1 || !!onRequestNextCollection;
   // 当前是视频时暂停计时切换，由视频 onEnded 播完再推进（与桌面一致，长视频不被掐断）
   const activeName = images[activeIdx];
   const isCurrentVideo = !!activeName && (isVideoFile(activeName) || videoFileNames.has(activeName));
-  const isPlaying = globalIsPlaying && localIsPlaying && images.length > 0 && hasNextTarget && !isCurrentVideo;
+  const isPlaying = globalIsPlaying && localIsPlaying && !sessionExhausted && images.length > 0 && hasNextTarget && !isCurrentVideo;
 
   const resetProgressBar = () => {
     setProgressBarReset(true);
@@ -443,7 +446,7 @@ export default function MobileSlideshowCard({
   const durationRef = useRef(duration);
   durationRef.current = duration;
   const isPlayingRef = useRef(false);
-  isPlayingRef.current = globalIsPlaying && localIsPlaying;
+  isPlayingRef.current = isPlaying;
   const isSyncModeRef = useRef(isSyncMode);
   isSyncModeRef.current = isSyncMode;
   const advanceSlideRef = useRef(null);
@@ -649,10 +652,8 @@ export default function MobileSlideshowCard({
     const currentCollNameVal = currentCollNameRef.current;
 
     if (nextIdx >= currentImages.length) {
-      let nextCollName = onRequestNextCollection ? onRequestNextCollection() : null;
-      if (nextCollName === null || nextCollName === undefined) {
-        nextCollName = getNextUniqueCollection(1);
-      }
+      const nextCollName = requestNext();
+      if (!nextCollName) return;
       setCurrentCollName(nextCollName);
       if (onCollectionChange) {
         onCollectionChange(tileId, nextCollName);
@@ -666,19 +667,15 @@ export default function MobileSlideshowCard({
       resetProgressBar();
       return;
     } else if (nextIdx < 0) {
-      let nextCollName = onRequestNextCollection ? onRequestNextCollection() : null;
-      if (nextCollName === null || nextCollName === undefined) {
-        nextCollName = getNextUniqueCollection(-1);
-      }
+      // Explicit backward navigation may replay earlier albums, but must never
+      // consume the queue reserved for unseen forward playback.
+      const previous = getNextUniqueCollection(-1);
+      if (!previous || previous === currentCollNameVal) return;
       shouldStartFromLastRef.current = true;
-      setCurrentCollName(nextCollName);
-      if (onCollectionChange) {
-        onCollectionChange(tileId, nextCollName);
-        if (displayedCollectionsRef.current) {
-          displayedCollectionsRef.current = [...displayedCollectionsRef.current];
-          displayedCollectionsRef.current[tileId] = nextCollName;
-        }
-      }
+      isLoadingRef.current = true;
+      currentCollNameRef.current = previous;
+      setCurrentCollName(previous);
+      if (onCollectionChange) onCollectionChange(tileId, previous);
       setOutgoingIdx(null);
       resetProgressBar();
       return;
@@ -690,36 +687,30 @@ export default function MobileSlideshowCard({
   advanceSlideRef.current = advanceSlide;
 
   const skipToNextCollection = (direction = 1) => {
-    // Try the session-level remaining queue first (never-repeats)
-    if (onRequestNextCollection) {
-      const next = onRequestNextCollection();
-      if (next) {
-        setCurrentCollName(next);
-        if (onCollectionChange) {
-          onCollectionChange(tileId, next);
-          if (displayedCollectionsRef.current) {
-            displayedCollectionsRef.current = [...displayedCollectionsRef.current];
-            displayedCollectionsRef.current[tileId] = next;
-          }
-        }
-        // 不重置 activeIdx：加载期间旧画面继续显示，避免闪黑
-        setOutgoingIdx(null);
-        resetProgressBar();
-        return;
-      }
-    }
-    const nextCollName = getNextUniqueCollection(direction);
-    setCurrentCollName(nextCollName);
-    if (onCollectionChange) {
-      onCollectionChange(tileId, nextCollName);
-      if (displayedCollectionsRef.current) {
-        displayedCollectionsRef.current = [...displayedCollectionsRef.current];
-        displayedCollectionsRef.current[tileId] = nextCollName;
-      }
-    }
+    if (isLoadingRef.current) return;
+    const next = direction < 0 ? getNextUniqueCollection(-1) : requestNext();
+    if (!next) return;
+    isLoadingRef.current = true;
+    currentCollNameRef.current = next;
+    setCurrentCollName(next);
+    if (onCollectionChange) onCollectionChange(tileId, next);
     setOutgoingIdx(null);
     resetProgressBar();
   };
+
+  useEffect(() => {
+    const video = videoElementRef.current;
+    if (!video) return;
+    if (globalIsPlaying && localIsPlaying && !sessionExhausted) video.play().catch(() => {});
+    else video.pause();
+  }, [globalIsPlaying, localIsPlaying, sessionExhausted, activeIdx, imagesColl]);
+
+  useEffect(() => {
+    if (isLoadingImages || !globalIsPlaying || !currentCollName) return;
+    if (!loadError && (imagesColl !== currentCollName || images.length)) return;
+    const timer = setTimeout(skipToNextCollection, 500);
+    return () => clearTimeout(timer);
+  }, [isLoadingImages, loadError, images.length, imagesColl, currentCollName, globalIsPlaying, onRequestNextCollection]);
 
   // 人像状态一键翻转（手机端）：是人像转非人像，非人像转人像（仅对该图生效）
   const handleTogglePerson = async (e) => {
@@ -1341,23 +1332,25 @@ export default function MobileSlideshowCard({
                     isActive ? (
                       <video
                         ref={el => {
+                          videoElementRef.current = el;
                           if (el) {
                             el.playbackRate = videoSpeed;
-                            el.play().catch(() => {});
+                            if (globalIsPlaying && localIsPlaying && !sessionExhausted) el.play().catch(() => {});
+                            else el.pause();
                           }
                         }}
                         src={getImageUrl(imgName)}
                         muted
-                        autoPlay
+                        autoPlay={globalIsPlaying && localIsPlaying && !sessionExhausted}
                         playsInline
                         preload="auto"
-                        onEnded={() => advanceSlide(1)}
+                        onEnded={() => { if (globalIsPlaying && localIsPlaying && !sessionExhausted) advanceSlide(1); }}
                         onLoadedMetadata={(e) => {
                           e.target.playbackRate = videoSpeed;
-                          e.target.play().catch(() => {});
+                          if (globalIsPlaying && localIsPlaying && !sessionExhausted) e.target.play().catch(() => {});
                         }}
                         onCanPlay={(e) => {
-                          e.target.play().catch(() => {});
+                          if (globalIsPlaying && localIsPlaying && !sessionExhausted) e.target.play().catch(() => {});
                         }}
                         style={{
                           width: '100%',
@@ -1403,6 +1396,8 @@ export default function MobileSlideshowCard({
             })
           )}
         </div>
+
+        {sessionExhausted && <div className="session-complete-badge">本轮已播完 · 可点「新一轮」继续</div>}
 
         {/* Progress Bar indicator (Top-edge glowing lines) */}
         {isPlaying && !progressBarReset && (
