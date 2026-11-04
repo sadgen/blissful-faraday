@@ -26,6 +26,8 @@ export default function useImagePreloader({
   slideSwitchedRef,
   resumeFrame = null,
   preloadCount = PRELOAD_COUNT,
+  measureAspectRatio = true,
+  skipCompositePosts = false,
 }) {
   const [images, setImages] = useState([]);
   // images 数组当前归属的图集名。切集加载期间 currentCollName 已变而 images 还是
@@ -112,6 +114,7 @@ export default function useImagePreloader({
 
   // Detect aspect ratio of images/videos
   useEffect(() => {
+    if (!measureAspectRatio) return;
     if (images.length > 0 && activeIdx >= 0 && activeIdx < images.length) {
       // 加载期间 currentCollName 已指向新集，宽高比必须按 images 归属的集取
       const collForUrl = imagesColl || currentCollName;
@@ -179,7 +182,7 @@ export default function useImagePreloader({
           });
       }
     }
-  }, [activeIdx, currentCollName, imagesColl, images.length]);
+  }, [activeIdx, currentCollName, imagesColl, images.length, measureAspectRatio]);
 
   // Fetch images when collection changes
   useEffect(() => {
@@ -220,33 +223,37 @@ export default function useImagePreloader({
         // carousel 顺序 重排（覆盖 imageSort），无帖子归属的文件排在其后。
         // 普通图集没有 manifest，维持原排序。
         setPostIndex(null);
-        try {
-          const pres = await fetch(`/api/collection/posts?collection=${encodeURIComponent(currentCollName)}`, { signal: controller.signal });
-          if (pres.ok) {
-            const pdata = await pres.json();
-            // 帖子图集（user::postId）只含本帖文件，但编号按整账号计（第 x/y 帖）
-            const posts = Array.isArray(pdata.posts) ? pdata.posts : [];
-            if (posts.length) {
-              const present = new Set(newImages);
-              const ordered = [];
-              const pMap = new Map();
-              posts.forEach((p, pi) => {
-                (Array.isArray(p.media) ? p.media : []).forEach(f => {
-                  if (!present.has(f) || pMap.has(f)) return;
-                  pMap.set(f, { postNo: pi + 1, totalPosts: posts.length, caption: p.caption || '', postId: p.id });
-                  ordered.push(f);
+        // Composite image lists already preserve manifest order on the server.
+        if (!(skipCompositePosts && currentCollName.includes('::'))) {
+          try {
+            const pres = await fetch(`/api/collection/posts?collection=${encodeURIComponent(currentCollName)}`, { signal: controller.signal });
+            if (pres.ok) {
+              const pdata = await pres.json();
+              // 帖子图集（user::postId）只含本帖文件，但编号按整账号计（第 x/y 帖）
+              const posts = Array.isArray(pdata.posts) ? pdata.posts : [];
+              if (posts.length) {
+                const present = new Set(newImages);
+                const ordered = [];
+                const pMap = new Map();
+                posts.forEach((p, pi) => {
+                  (Array.isArray(p.media) ? p.media : []).forEach(f => {
+                    if (!present.has(f) || pMap.has(f)) return;
+                    pMap.set(f, { postNo: pi + 1, totalPosts: posts.length, caption: p.caption || '', postId: p.id });
+                    ordered.push(f);
+                  });
                 });
-              });
-              if (pMap.size) {
-                newImages.forEach(f => { if (!pMap.has(f)) ordered.push(f); });
-                newImages = ordered;
-                setPostIndex(pMap);
+                if (pMap.size) {
+                  newImages.forEach(f => { if (!pMap.has(f)) ordered.push(f); });
+                  newImages = ordered;
+                  setPostIndex(pMap);
+                }
               }
             }
+          } catch (e) {
+            if (e && e.name === 'AbortError') throw e; // 目录已切换，整体放弃
+            // 帖子接口不可用：退回默认排序
           }
-        } catch (e) {
-          if (e && e.name === 'AbortError') throw e; // 目录已切换，整体放弃
-          // 帖子接口不可用：退回默认排序
+
         }
 
         // Preload first image before switching (prevents black flash)
@@ -421,6 +428,7 @@ export default function useImagePreloader({
       };
       img.src = imgUrl;
     };
+    if (!measureAspectRatio) { loadFull(); return; }
     fetch(imgUrl, {
       method: 'GET',
       headers: { 'Range': 'bytes=0-65535' },
@@ -439,7 +447,7 @@ export default function useImagePreloader({
         if (controller.signal.aborted) return; // 切集中断：新集的加载流程已接管
         loadFull();
       });
-  }, [preloadImages, scheduleOutgoingClear]);
+  }, [preloadImages, scheduleOutgoingClear, measureAspectRatio, preloadCount]);
 
   // Remove a single image from preloader state & cache
   const removeImage = useCallback((imgNameToRemove) => {

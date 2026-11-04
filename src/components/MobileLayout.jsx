@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Play, Pause, Settings, Image as ImageIcon, ZoomIn, ZoomOut } from 'lucide-react';
+import { Play, Pause, Library, Settings, Image as ImageIcon, ZoomIn, ZoomOut } from 'lucide-react';
 import MobileSlideshowCard from './MobileSlideshowCard';
 import ErrorBoundary from './ErrorBoundary';
 import MobileControlSheet from './MobileControlSheet';
@@ -176,6 +176,8 @@ export default function MobileLayout({
   requestNextCollection,
   playbackRound,
   libraryOpen = false,
+  onOpenLibrary,
+  onRestartPlayback,
 }) {
   const [showZoomSlider, setShowZoomSlider] = useState(false);
   const [isGridViewOpen, setIsGridViewOpen] = useState(false);
@@ -438,6 +440,11 @@ export default function MobileLayout({
             <Settings size={18} />
           </button>
 
+          <button type="button" className="mobile-pill-btn mobile-library-entry"
+            title="切换到图集库" aria-label="图集库" onClick={onOpenLibrary}>
+            <Library size={18} /><span>图集库</span>
+          </button>
+
           {/* Central Play/Pause button */}
           <button 
             type="button"
@@ -451,6 +458,7 @@ export default function MobileLayout({
 
       {/* 4. Glassmorphic Slide-Up Settings Drawer */}
       <MobileControlSheet
+        onOpenLibrary={onOpenLibrary} onRestartPlayback={onRestartPlayback}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         collections={collections}

@@ -49,6 +49,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
   const [isMaximized, setIsMaximized] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
   const videoElementRef = useRef(null);
+  const [inspectMetadata, setInspectMetadata] = useState(false);
 
   // Collection info (Instagram username + full_name)
   const [collectionInfo, setCollectionInfo] = useState(null);
@@ -62,8 +63,9 @@ const SlideshowTile = forwardRef(function SlideshowTile({
       setPersonMeta({});
       return;
     }
+    if (fixedCollection && !inspectMetadata) return;
     let cancelled = false;
-    fetch(`/api/collection/info?collection=${encodeURIComponent(currentCollName)}`)
+    if (!fixedCollection) fetch(`/api/collection/info?collection=${encodeURIComponent(currentCollName)}`)
       .then(res => res.json())
       .then(data => {
         if (!cancelled) setCollectionInfo(data);
@@ -80,7 +82,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
         if (!cancelled) setPersonMeta({});
       });
     return () => { cancelled = true; };
-  }, [currentCollName]);
+  }, [currentCollName, fixedCollection, inspectMetadata]);
 
   // Refs needed by both hooks
   const currentCollNameRef = useRef(currentCollName);
@@ -119,7 +121,9 @@ const SlideshowTile = forwardRef(function SlideshowTile({
     personFilter,
     slideSwitchedRef,
     resumeFrame,
-    preloadCount: fixedCollection ? 2 : 5,
+    preloadCount: fixedCollection ? 1 : 5,
+    measureAspectRatio: !fixedCollection,
+    skipCompositePosts: fixedCollection,
   });
 
   // 播放历史回退的稳定代理（historyBack 在下方播放历史区才定义，
@@ -175,6 +179,13 @@ const SlideshowTile = forwardRef(function SlideshowTile({
   });
 
   const mediaPlaying = globalIsPlaying && localIsPlaying && !sessionExhausted;
+  const bindVideo = useCallback(el => {
+    videoElementRef.current = el;
+    if (!el) return;
+    el.playbackRate = videoSpeed;
+    if (mediaPlaying) el.play().catch(() => {});
+    else el.pause();
+  }, [videoSpeed, mediaPlaying]);
   useEffect(() => {
     const video = videoElementRef.current;
     if (!video) return;
@@ -184,7 +195,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
 
   useEffect(() => {
     if (!onFrameChange || isLoadingImages || imagesColl !== currentCollName || !images[activeIdx]) return;
-    onFrameChange({ coll: imagesColl, name: images[activeIdx], videoTime: 0 });
+    onFrameChange({ coll: imagesColl, name: images[activeIdx], videoTime: 0, firstName: images[0] });
   }, [onFrameChange, isLoadingImages, imagesColl, currentCollName, images, activeIdx]);
 
   useEffect(() => {
@@ -273,15 +284,15 @@ const SlideshowTile = forwardRef(function SlideshowTile({
     if (media && (media.tagName === 'VIDEO' ? media.readyState >= 1 : media.complete && media.naturalWidth > 0)) onViewed(currentCollName);
   }, [onViewed, isLoadingImages, imagesColl, currentCollName, activeIdx]);
   useEffect(() => {
-    onMaximizedChange?.(isMaximized);
     if (!isMaximized) return;
+    onMaximizedChange?.(true);
     const escape = e => { if (e.key === 'Escape') setIsMaximized(false); };
     window.addEventListener('keydown', escape);
     return () => { window.removeEventListener('keydown', escape); onMaximizedChange?.(false); };
   }, [isMaximized, onMaximizedChange]);
 
   useEffect(() => {
-    if (!tileRef.current) return;
+    if (fixedCollection || !tileRef.current) return;
     const parent = tileRef.current.parentNode;
     if (!parent) return;
 
@@ -467,9 +478,11 @@ const SlideshowTile = forwardRef(function SlideshowTile({
         width: '100%',
         height: '100%',
         overflow: 'hidden',
-        ...dragTransform,
+        ...(fixedCollection ? {} : dragTransform),
         ...maskStyle,
       }}
+      onMouseEnter={fixedCollection ? () => setInspectMetadata(true) : undefined}
+      onFocus={fixedCollection ? () => setInspectMetadata(true) : undefined}
       onWheel={fixedCollection ? undefined : handleWheel}
       onMouseDown={fixedCollection ? undefined : handleMouseDownWithMiddle}
       onMouseMove={fixedCollection ? undefined : handleMouseMove}
@@ -527,14 +540,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                 {isVideo ? (
                   isActive ? (
                     <video
-                      ref={el => {
-                        videoElementRef.current = el;
-                        if (el) {
-                          el.playbackRate = videoSpeed;
-                          if (mediaPlaying) el.play().catch(() => {});
-                          else el.pause();
-                        }
-                      }}
+                      ref={bindVideo}
                       src={getImageUrl(imgName)}
                       muted
                       autoPlay={mediaPlaying}
@@ -550,7 +556,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                         }
                       }}
                       onEnded={() => { if (mediaPlaying) advanceSlide(1); }}
-                      onTimeUpdate={(e) => onFrameChange?.({ coll: imagesColl, name: imgName, videoTime: e.target.currentTime })}
+                      onTimeUpdate={(e) => onFrameChange?.({ coll: imagesColl, name: imgName, videoTime: e.target.currentTime, firstName: images[0] })}
                       onLoadedMetadata={(e) => {
                         if (resumeFrame?.name === imgName && resumeFrame.videoTime > 0) e.target.currentTime = Math.min(resumeFrame.videoTime, e.target.duration || resumeFrame.videoTime);
                         onViewed?.(currentCollName);
@@ -624,7 +630,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.2 }}>
               {(() => {
                 const igAccount = accountOf(currentCollName);
-                const label = `@${collectionInfo?.username || (igAccount || currentCollName) || '选择图片集'}`;
+                const label = fixedCollection ? prettyCollectionName(currentCollName) : `@${collectionInfo?.username || (igAccount || currentCollName) || '选择图片集'}`;
                 // 仅 IG 复合图集（user::postId）提供"固定本窗口只看该账号"点击入口；普通文件夹保持纯文本
                 if (!igAccount || typeof onSelectAccount !== 'function') {
                   return (

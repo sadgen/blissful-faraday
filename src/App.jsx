@@ -10,6 +10,9 @@ import LoginOverlay from './components/LoginOverlay';
 import CollectionLibrary from './components/CollectionLibrary';
 import { PlaybackSession } from './utils/playbackSession';
 import './library.css';
+import { usesMobileLayout } from './utils/layoutMode';
+
+const detectMobileLayout = () => usesMobileLayout({ width: window.innerWidth, userAgent: navigator.userAgent, view: new URLSearchParams(window.location.search).get('view') });
 
 // Preset grid configurations for each tile count
 const GRID_PRESETS = {
@@ -66,7 +69,7 @@ export default function App() {
     return null;
   };
 
-  const savedConfig = loadSavedConfig();
+  const [savedConfig] = useState(loadSavedConfig);
 
   // Load cached collections list for instant rendering on refresh (SWR pattern)
   const loadCachedCollections = () => {
@@ -81,7 +84,7 @@ export default function App() {
     return { collections: [], scanDirectory: '' };
   };
 
-  const cachedData = loadCachedCollections();
+  const [cachedData] = useState(loadCachedCollections);
 
   const [rawCollections, setRawCollections] = useState(cachedData.collections || []);
   const [scanDirectory, setScanDirectory] = useState(cachedData.scanDirectory || '');
@@ -167,6 +170,11 @@ export default function App() {
 
   // Settings drawer state
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const openLibrary = useCallback(() => {
+    setIsSettingsOpen(false);
+    setLibraryVisited(true);
+    setLibraryOpen(true);
+  }, []);
   const [inputScanDir, setInputScanDir] = useState(cachedData.scanDirectory || '');
   const [isSubmittingDir, setIsSubmittingDir] = useState(false);
   const [dirError, setDirError] = useState('');
@@ -182,7 +190,7 @@ export default function App() {
   const [randomTrigger, setRandomTrigger] = useState(0);
   
   // Viewport detection
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(detectMobileLayout);
 
   // Authentication & Security state
   const [adminConfig, setAdminConfig] = useState(null);
@@ -494,7 +502,6 @@ export default function App() {
     const directory = playbackScopeRef.current.directory;
     if (!sessionRef.current.seen(directory).has(name)) {
       sessionRef.current.mark(directory, [name]);
-      setSeenRevision(v => v + 1);
     }
   }, []);
   useEffect(() => {
@@ -594,9 +601,7 @@ export default function App() {
   // Viewport & LAN IP Fetching Effects
   useEffect(() => {
     const checkMobile = () => {
-      const widthMatch = window.innerWidth < 768;
-      const uaMatch = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-      setIsMobile(widthMatch || uaMatch);
+      setIsMobile(detectMobileLayout());
     };
     checkMobile();
     window.addEventListener('resize', checkMobile);
@@ -1139,8 +1144,8 @@ export default function App() {
 
   const libraryControls = (
     <>
-      {!libraryOpen && <div className="library-mode-dock">
-        <button title="切换到图集库" onClick={() => { setLibraryVisited(true); setLibraryOpen(true); }}>▦ 图集库</button>
+      {!libraryOpen && !isMobile && <div className="library-mode-dock">
+        <button title="切换到图集库" onClick={openLibrary}>▦ 图集库</button>
         <button title="清空本次已看记录，重新播放一轮" onClick={restartPlaybackRound}>↻ 新一轮</button>
       </div>}
       {libraryVisited && <CollectionLibrary
@@ -1163,6 +1168,7 @@ export default function App() {
       <ErrorBoundary>
         <div style={{ display: libraryOpen ? 'none' : undefined }} inert={libraryOpen ? '' : undefined}>
         <MobileLayout
+          onOpenLibrary={openLibrary} onRestartPlayback={restartPlaybackRound}
           requestNextCollection={requestNextCollection} playbackRound={playbackRound} libraryOpen={libraryOpen}
           collections={collections}
           displayedCollections={displayedCollections}

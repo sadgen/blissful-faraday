@@ -1,20 +1,31 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Library, Pause, Play, RefreshCw, Users } from 'lucide-react';
 import SlideshowTile from './SlideshowTile';
 import ErrorBoundary from './ErrorBoundary';
 import AccountList from './AccountList';
 import useOverlayBackClose from '../hooks/useOverlayBackClose';
-import { prettyCollectionName } from '../utils/imageHelpers';
+import { prettyCollectionName, isVideoFile } from '../utils/imageHelpers';
+import { libraryWindow, sameLibraryViewport } from '../utils/libraryWindow';
 
 const GAP = 12;
 const PAGE_SIZE = 24;
 const DAYS = [0, 1, 3, 7, 14, 30, 90];
 
-function LibraryCard({ name, index, visible, progress, onViewed, ...props }) {
-  const saved = useRef(progress.get(name) || null);
-  const save = useCallback(frame => { progress.set(name, frame); }, [progress, name]);
+const LibraryCard = memo(function LibraryCard({ name, index, visible, progress, seen, onViewed, ...props }) {
+  const saved = useMemo(() => progress.get(name) || null, [progress, name, visible]);
+  const save = useCallback(frame => { progress.set(name, { ...progress.get(name), ...frame }); }, [progress, name]);
   const collections = useMemo(() => [name], [name]);
+  const [viewed, setViewed] = useState(() => seen.has(name));
+  useEffect(() => { setViewed(seen.has(name)); }, [seen, name]);
+  const reportViewed = useCallback(() => { onViewed(name); setViewed(true); }, [onViewed, name]);
   const actions = useRef(null);
+  if (!visible) {
+    const cover = progress.get(name)?.firstName;
+    return <div className="library-placeholder" aria-label={prettyCollectionName(name)}>
+      {cover && !isVideoFile(cover) && <img src={`/api/image?collection=${encodeURIComponent(name)}&name=${encodeURIComponent(cover)}`} alt="" decoding="async" />}
+      <span>{prettyCollectionName(name)}</span>
+    </div>;
+  }
   return <div className="library-card-player" tabIndex={0} onKeyDown={e => {
     if (e.target.closest('select, input')) return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); actions.current?.previousSlide(); }
@@ -22,10 +33,10 @@ function LibraryCard({ name, index, visible, progress, onViewed, ...props }) {
   }}><SlideshowTile ref={actions}
     {...props} tileId={index} collections={collections} displayedCollections={collections}
     initialCollectionName={name} batchLoadIdx={Infinity} totalTiles={1} fixedCollection
-    globalIsPlaying={props.globalIsPlaying && visible}
-    resumeFrame={saved.current} onFrameChange={save} onViewed={visible ? onViewed : undefined}
-  /></div>;
-}
+    globalIsPlaying={props.globalIsPlaying}
+    resumeFrame={saved} onFrameChange={save} onViewed={reportViewed}
+  />{viewed && <span className="library-seen">本次已看</span>}</div>;
+});
 
 export default function CollectionLibrary({
   isOpen, onClose, scanDirectory, sortMethod, setSortMethod,
@@ -46,6 +57,8 @@ export default function CollectionLibrary({
   const [cardSize, setCardSize] = useState(isMobile ? 300 : 320);
   const [viewport, setViewport] = useState({ width: 1000, height: 800, top: 0 });
   const scroller = useRef(null);
+  const scrollFrame = useRef(null);
+  const rowHeightRef = useRef(400);
   const request = useRef(null);
   const nextCursor = useRef(null);
   const loadedKey = useRef('');
@@ -140,8 +153,21 @@ export default function CollectionLibrary({
   const height = Math.round(Math.max(240, Math.min(640, width * 4 / 3)));
   const rowHeight = height + GAP;
   const rowCount = Math.ceil(items.length / columns);
-  const startRow = Math.max(0, Math.floor(viewport.top / rowHeight) - 1);
-  const endRow = Math.min(rowCount, Math.ceil((viewport.top + viewport.height) / rowHeight) + 1);
+  rowHeightRef.current = rowHeight;
+  const windowRows = libraryWindow(viewport.top, viewport.height, rowHeight, rowCount);
+  const startRow = windowRows.start;
+  const endRow = windowRows.stop;
+  const updateScroll = useCallback(() => {
+    if (scrollFrame.current !== null) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = null;
+      const el = scroller.current;
+      if (!el) return;
+      const next = { width: el.clientWidth, height: el.clientHeight, top: Math.max(0, el.scrollTop - 12) };
+      setViewport(previous => sameLibraryViewport(previous, next, rowHeightRef.current) ? previous : next);
+    });
+  }, []);
+  useEffect(() => () => { if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current); }, []);
 
   useEffect(() => {
     if (isOpen && hasMore && !loading && !error && items.length && viewport.top + viewport.height + rowHeight * 2 >= rowCount * rowHeight) {
@@ -152,7 +178,7 @@ export default function CollectionLibrary({
   const rows = [];
   if (isOpen) for (let row = startRow; row < endRow; row++) {
     const rowTop = row * rowHeight;
-    const visible = rowTop + height > viewport.top && rowTop < viewport.top + viewport.height;
+    const visible = row >= windowRows.first && row < windowRows.end;
     rows.push(<div key={row} className="library-row" style={{ top: rowTop, height, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
       {items.slice(row * columns, (row + 1) * columns).map((item, column) => <article
         key={item.name} className="library-card" data-collection={item.name} data-visible={visible}
@@ -160,18 +186,17 @@ export default function CollectionLibrary({
       >
         <ErrorBoundary fallbackLabel="这个图集加载失败">
           <LibraryCard name={item.name} index={row * columns + column} visible={visible}
-            progress={progress.current} onViewed={onViewed}
+            progress={progress.current} seen={seen} onViewed={onViewed}
             globalSpeed={globalSpeed} globalIsPlaying={globalIsPlaying}
             globalTransitionEffect={globalTransitionEffect} videoSpeed={videoSpeed}
             imageSort={imageSort} personFilter={personFilter} onMaximizedChange={setMaximized}
           />
         </ErrorBoundary>
-        {seen.has(item.name) && <span className="library-seen">本次已看</span>}
       </article>)}
     </div>);
   }
 
-  return <section className="collection-library" style={{ display: isOpen ? 'flex' : 'none' }} aria-label="图集库">
+  return <section className={`collection-library${isMobile ? ' is-mobile' : ''}`} style={{ display: isOpen ? 'flex' : 'none' }} aria-label="图集库">
     <header className="library-toolbar">
       <button title="返回播放模式" onClick={onClose}><ArrowLeft size={16} />返回播放</button>
       <strong><Library size={18} />图集库 <small>{total.toLocaleString()} 个图集</small></strong>
@@ -201,10 +226,7 @@ export default function CollectionLibrary({
       <button className="library-account-close" onClick={() => setShowAccounts(false)}>收起账号筛选</button>
       <AccountList accountFilter={accountFilter} onSelectAccount={onSelectAccount} />
     </div>}
-    <div ref={scroller} className="library-scroller" style={{ overflowY: maximized ? 'hidden' : 'auto' }} onScroll={e => {
-      const el = e.currentTarget;
-      setViewport({ width: el.clientWidth, height: el.clientHeight, top: el.scrollTop });
-    }}>
+    <div ref={scroller} className="library-scroller" style={{ overflowY: maximized ? 'hidden' : 'auto' }} onScroll={updateScroll}>
       <div className="library-canvas" style={{ height: rowCount * rowHeight }}>{rows}</div>
       <div className="library-status" role="status">
         {error ? <><span>{error}</span><button onClick={() => loadPage(!items.length)}>重试</button><button onClick={() => setReload(v => v + 1)}>更新列表</button></>

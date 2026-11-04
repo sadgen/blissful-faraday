@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import {
-  Grid, Compass, Sliders, FolderOpen,
+  Library, Grid, Compass, Sliders, FolderOpen,
   RefreshCw, Trash2, Shuffle, ZoomIn, ZoomOut, Check, History, Shield, Sparkles
 } from 'lucide-react';
 import SecurityCenter from './SecurityCenter';
@@ -65,6 +65,8 @@ export default function MobileControlSheet({
   onUnpinTile,
   onClearAllPins,
   onOpenGridView,
+  onOpenLibrary,
+  onRestartPlayback,
 }) {
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
   const historyRef = React.useRef(null);
@@ -185,6 +187,13 @@ export default function MobileControlSheet({
                     📁 {collections ? collections.length : 0} 个
                   </span>
                 </div>
+              </div>
+
+              <div className="mobile-action-btn-row" style={{ marginBottom: 12 }}>
+                <button type="button" className="mobile-action-btn primary" title="打开图集库"
+                  onClick={onOpenLibrary}><Library size={16} />图集库</button>
+                <button type="button" className="mobile-action-btn" title="清空本次已看记录，重新播放一轮"
+                  onClick={onRestartPlayback}><RefreshCw size={16} />新一轮</button>
               </div>
 
               {/* Quick Action: Media Grid View */}
