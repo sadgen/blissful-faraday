@@ -359,9 +359,9 @@ export default function MobileSlideshowCard({
   // C1: stable callback — read latest values via refs, no stale closure
   // NOTE: must be declared BEFORE the useEffect hooks below that reference it
   // in their dependency arrays (TDZ: dep arrays are evaluated at render time).
-  const requestNext = () => {
+  const requestNext = (options) => {
     if (isLoadingRef.current) return null;
-    const next = onRequestNextCollection ? onRequestNextCollection() : null;
+    const next = onRequestNextCollection ? onRequestNextCollection(options) : null;
     if (!next) { setSessionExhausted(true); return null; }
     isLoadingRef.current = true;
     currentCollNameRef.current = next;
@@ -369,7 +369,7 @@ export default function MobileSlideshowCard({
   };
 
   const selectRandomCollection = useCallback(() => {
-    const next = requestNext();
+    const next = requestNext({ random: true });
     if (!next) return;
     isLoadingRef.current = true;
     currentCollNameRef.current = next;

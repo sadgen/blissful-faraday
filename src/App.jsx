@@ -486,9 +486,9 @@ export default function App() {
   }, [pinnedAccounts, listForAccount, randomTrigger]);
 
   playbackScopeRef.current = { directory: scanDirectory, collections, tileCollectionsMap, displayed: displayedCollections };
-  const requestNextCollection = useCallback((tileId) => {
+  const requestNextCollection = useCallback((tileId, options) => {
     const scope = playbackScopeRef.current;
-    return sessionRef.current.take(scope.directory, scope.tileCollectionsMap[tileId] || scope.collections, scope.displayed);
+    return sessionRef.current.take(scope.directory, scope.tileCollectionsMap[tileId] || scope.collections, scope.displayed, options);
   }, []);
   const markLibraryViewed = useCallback((name) => {
     const directory = playbackScopeRef.current.directory;

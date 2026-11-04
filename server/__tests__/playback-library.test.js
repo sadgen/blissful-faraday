@@ -28,6 +28,13 @@ test('sorting and account scopes retain history; refresh and explicit rounds res
   assert.equal(session.take('/photos', ['alice::1', 'alice::2']), 'alice::1');
 });
 
+test('manual random switching still excludes seen and reserved albums', () => {
+  const session = new PlaybackSession();
+  session.mark('/photos', ['A', 'B']);
+  assert.equal(session.take('/photos', ['A', 'B', 'C'], [], { random: true }), 'C');
+  assert.equal(session.take('/photos', ['A', 'B', 'C'], [], { random: true }), null);
+});
+
 test('all pages retain a snapshot despite new albums, removals, and reordering', () => {
   const pages = new LibraryPages();
   const items = Array.from({ length: 65 }, (_, i) => ({ name: `album-${String(i).padStart(3, '0')}`, mtime: i }));

@@ -12,10 +12,11 @@ export class PlaybackSession {
     for (const name of names) if (name) seen.add(name);
   }
 
-  take(directory, ordered, displayed = []) {
+  take(directory, ordered, displayed = [], options = {}) {
     this.mark(directory, displayed);
     const seen = this.seen(directory);
-    const next = ordered.find(name => !seen.has(name));
+    const pool = options?.random ? ordered.filter(name => !seen.has(name)) : null;
+    const next = pool ? pool[Math.floor(Math.random() * pool.length)] : ordered.find(name => !seen.has(name));
     // Reserve synchronously, before React commits either window's next collection.
     if (next) seen.add(next);
     return next || null;

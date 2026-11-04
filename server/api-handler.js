@@ -1090,7 +1090,7 @@ export function createApiHandler() {
           // stale 且无缓存展开结果：退回原始列表（短暂降级，重扫完成后恢复）
         }
 
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'X-Cache': source });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'X-Cache': source, ...(libraryMode ? { 'Cache-Control': 'no-store' } : {}) });
         res.end(JSON.stringify(libraryMode
           ? { scanDirectory: activeResourcesDir, ...libraryPages.page({ scope: libraryScope, items: outCollections, sort: url.searchParams.get('sort') || 'date', accounts: url.searchParams.get('accounts') || '', limit: url.searchParams.get('limit') }) }
           : { scanDirectory: activeResourcesDir, collections: outCollections }));

@@ -164,8 +164,8 @@ export default function useSlideshowPlayback({
     return allColls[0];
   }, [tileId]);
 
-  const requestNext = useCallback((direction = 1) => {
-    const next = onRequestNextCollection ? onRequestNextCollection() : getNextUniqueCollection(direction);
+  const requestNext = useCallback((direction = 1, options) => {
+    const next = onRequestNextCollection ? onRequestNextCollection(options) : getNextUniqueCollection(direction);
     if (!next) {
       setSessionExhausted(true);
       return null;
@@ -251,16 +251,16 @@ export default function useSlideshowPlayback({
 
   // --- skipToNextCollection ---
 
-  const skipToNextCollection = useCallback(() => {
+  const skipToNextCollection = useCallback((options) => {
     if (fixedCollection || isLoadingRef?.current) return;
-    const next = requestNext(1);
+    const next = requestNext(1, options);
     if (!next) return;
     setCurrentCollName(next);
     if (onCollectionChange) onCollectionChange(tileId, next);
     setOutgoingIdx(null);
   }, [fixedCollection, isLoadingRef, requestNext, setCurrentCollName, onCollectionChange, tileId, setOutgoingIdx]);
 
-  const selectRandomCollection = skipToNextCollection;
+  const selectRandomCollection = useCallback(() => skipToNextCollection({ random: true }), [skipToNextCollection]);
 
   // --- Initial collection selection ---
 

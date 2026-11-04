@@ -757,7 +757,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                 <option value="none">关闭动画 (立即切换)</option>
               </select>
             </div>
-            <button
+            {!fixedCollection && <button
               onClick={() => { selectRandomCollection(); setShowConfig(false); }}
               className="glass-button"
               style={{
@@ -767,7 +767,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
               }}
             >
               <Shuffle size={12} /> 随机换一组
-            </button>
+            </button>}
           </div>
         )}
 

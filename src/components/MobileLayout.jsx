@@ -388,7 +388,7 @@ export default function MobileLayout({
                     videoSpeed={videoSpeed}
                     imageSort={imageSort}
                     fetchCollections={fetchCollections}
-                    onRequestNextCollection={() => requestNextCollection(index)}
+                    onRequestNextCollection={options => requestNextCollection(index, options)}
                     playbackRound={playbackRound}
                     onQueueDelete={onQueueDelete}
                     pinnedAccount={pinnedAccounts[index] || null}
