@@ -1,7 +1,9 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useId } from 'react';
 
 import SlideshowTile from './SlideshowTile';
 import ErrorBoundary from './ErrorBoundary';
+import OverlapMask from './OverlapMask';
+import { libraryOverlap } from '../utils/libraryOverlap';
 import MobileSlideshowCard from './MobileSlideshowCard';
 import useOverlayBackClose from '../hooks/useOverlayBackClose';
 import { prettyCollectionName, isVideoFile } from '../utils/imageHelpers';
@@ -10,7 +12,7 @@ import { libraryGeometry } from '../utils/galleryLayout';
 
 const PAGE_SIZE = 24;
 
-const LibraryCard = memo(function LibraryCard({ name, index, visible, progress, seen, onViewed, isMobile, ...props }) {
+const LibraryCard = memo(function LibraryCard({ name, index, visible, progress, seen, onViewed, isMobile, onMaximizedChange, ...props }) {
   const saved = useMemo(() => progress.get(name) || null, [progress, name, visible]);
   const save = useCallback(frame => { progress.set(name, { ...progress.get(name), ...frame }); }, [progress, name]);
   const collections = useMemo(() => [name], [name]);
@@ -18,6 +20,7 @@ const LibraryCard = memo(function LibraryCard({ name, index, visible, progress, 
   useEffect(() => { setViewed(seen.has(name)); }, [seen, name]);
   const reportViewed = useCallback(() => { onViewed(name); setViewed(true); }, [onViewed, name]);
   const actions = useRef(null);
+  const reportMaximized = useCallback(value => onMaximizedChange?.(value ? index : null), [onMaximizedChange, index]);
   if (!visible) {
     const cover = progress.get(name)?.firstName;
     return <div className="library-placeholder" aria-label={prettyCollectionName(name)}>
@@ -34,7 +37,7 @@ const LibraryCard = memo(function LibraryCard({ name, index, visible, progress, 
     {...props} tileId={index} collections={collections} displayedCollections={collections}
     initialCollectionName={name} batchLoadIdx={Infinity} totalTiles={1} fixedCollection
     globalIsPlaying={props.globalIsPlaying}
-    resumeFrame={saved} onFrameChange={save} onViewed={reportViewed}
+    resumeFrame={saved} onFrameChange={save} onViewed={reportViewed} onMaximizedChange={reportMaximized}
   />{viewed && <span className="library-seen">本次已看</span>}</div>;
 });
 
@@ -53,7 +56,8 @@ export default function CollectionLibrary({
   const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
-  const [maximized, setMaximized] = useState(false);
+  const [maximized, setMaximized] = useState(null);
+  const maskPrefix = `library-overlap-${useId().replace(/:/g, '')}`;
   const [viewport, setViewport] = useState({ width: 1000, height: 800, top: 0 });
   const scroller = useRef(null);
   const scrollFrame = useRef(null);
@@ -154,7 +158,7 @@ export default function CollectionLibrary({
     return () => window.removeEventListener('keydown', keyboard);
   }, [isOpen, controlsOpen, onClose]);
 
-  const { columns, height, rowHeight, gap } = libraryGeometry({
+  const { columns, width, height, rowHeight, gap } = libraryGeometry({
     width: viewport.width, height: viewport.height, tileCount, isMobile,
   });
   const rowCount = Math.ceil(items.length / columns);
@@ -182,13 +186,21 @@ export default function CollectionLibrary({
     }
   }, [isOpen, hasMore, loading, error, items.length, viewport, rowHeight, rowCount, loadPage]);
 
+  const overlapRegions = useMemo(() => libraryOverlap({
+    startRow, endRow, columns, count: items.length, width, height, rowHeight, gap, zoom: zoomScale,
+  }), [startRow, endRow, columns, items.length, width, height, rowHeight, gap, zoomScale]);
+
   const rows = [];
   if (isOpen) for (let row = startRow; row < endRow; row++) {
     const rowTop = row * rowHeight;
     const visible = row >= windowRows.first && row < windowRows.end;
     rows.push(<div key={row} className="library-row" style={{ top: rowTop, height, gap, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-      {items.slice(row * columns, (row + 1) * columns).map((item, column) => <article
-        key={item.name} className="library-card" style={{ width: `${zoomScale * 100}%`, height: height * zoomScale }} data-collection={item.name} data-visible={visible}
+      {items.slice(row * columns, (row + 1) * columns).map((item, column) => {
+        const index = row * columns + column;
+        const regions = overlapRegions[index] || [];
+        const mask = maximized === null && regions.length ? `url(#${maskPrefix}-${index})` : undefined;
+        return <article
+        key={item.name} className="library-card" style={{ width: `${zoomScale * 100}%`, height: height * zoomScale, zIndex: maximized === index ? 500 : index - startRow * columns + 1, maskImage: mask, WebkitMaskImage: mask }} data-collection={item.name} data-visible={visible}
         aria-label={prettyCollectionName(item.name)}
       >
         <ErrorBoundary fallbackLabel="这个图集加载失败">
@@ -199,12 +211,17 @@ export default function CollectionLibrary({
             imageSort={imageSort} personFilter={personFilter} onMaximizedChange={setMaximized}
           />
         </ErrorBoundary>
-      </article>)}
+      </article>; })}
     </div>);
   }
 
   return <section className={`collection-library${isMobile ? ' is-mobile' : ''}`} style={{ display: isOpen ? 'flex' : 'none' }} aria-label="图集库">
-    <div ref={scroller} className="library-scroller" style={{ overflowY: maximized ? 'hidden' : 'auto' }} onScroll={updateScroll}>
+    <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute', pointerEvents: 'none' }}>
+      <defs>{Object.entries(overlapRegions).map(([index, regions]) => regions.length > 0 &&
+        <OverlapMask key={index} id={`${maskPrefix}-${index}`} intersections={regions} />
+      )}</defs>
+    </svg>
+    <div ref={scroller} className="library-scroller" style={{ overflowY: maximized !== null ? 'hidden' : 'auto' }} onScroll={updateScroll}>
       <div className="library-canvas" style={{ height: rowCount * rowHeight }}>{rows}</div>
       <div className="library-status" role="status">
         {error ? <><span>{error}</span><button onClick={() => loadPage(!items.length)}>重试</button><button onClick={() => setReload(v => v + 1)}>更新列表</button></>

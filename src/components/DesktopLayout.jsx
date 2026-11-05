@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import SlideshowTile from './SlideshowTile';
 import ErrorBoundary from './ErrorBoundary';
+import OverlapMask from './OverlapMask';
 import DesktopPlaybackControls from './DesktopPlaybackControls';
 
 export default function DesktopLayout(props) {
@@ -220,21 +221,8 @@ export default function DesktopLayout(props) {
                 const intersections = tileIntersections[index] || [];
                 const position = scaledPositions[index] || tilePositions[index] || { width: 350, height: 467 };
                 return (
-                  <mask id={`tile-mask-${index}`} key={index} maskContentUnits="userSpaceOnUse" mask-type="luminance">
-                    {/* Entire tile is white by default (100% opaque) */}
-                    <rect x="0" y="0" width={position.width} height={position.height} fill="white" />
-                    {/* Overlapping parts are grey #7f7f7f (exactly 50% opaque) */}
-                    {intersections.map((rect, rIdx) => (
-                      <rect
-                        key={rIdx}
-                        x={rect.x}
-                        y={rect.y}
-                        width={rect.w}
-                        height={rect.h}
-                        fill="#7f7f7f"
-                      />
-                    ))}
-                  </mask>
+                  <OverlapMask id={`tile-mask-${index}`} key={index} units="userSpaceOnUse"
+                    width={position.width} height={position.height} intersections={intersections} />
                 );
               })}
             </defs>

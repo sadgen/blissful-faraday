@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Play, Pause, Library, Settings, Image as ImageIcon, ZoomIn, ZoomOut } from 'lucide-react';
 import MobileSlideshowCard from './MobileSlideshowCard';
 import ErrorBoundary from './ErrorBoundary';
+import OverlapMask from './OverlapMask';
 import MobilePlaybackControls from './MobilePlaybackControls';
 import '../mobile.css';
 
@@ -293,21 +294,7 @@ export default function MobileLayout(props) {
               {Array.from({ length: activeTileCount }).map((_, index) => {
                 const intersections = tileIntersections[index] || [];
                 return (
-                  <mask id={`mobile-tile-mask-${index}`} key={index} maskContentUnits="objectBoundingBox" mask-type="luminance">
-                    {/* Entire tile is white by default (100% opaque) */}
-                    <rect x="0" y="0" width="1" height="1" fill="white" />
-                    {/* Overlapping parts are grey #7f7f7f (exactly 50% opaque) */}
-                    {intersections.map((rect, rIdx) => (
-                      <rect
-                        key={rIdx}
-                        x={rect.x}
-                        y={rect.y}
-                        width={rect.w}
-                        height={rect.h}
-                        fill="#7f7f7f"
-                      />
-                    ))}
-                  </mask>
+                  <OverlapMask id={`mobile-tile-mask-${index}`} key={index} intersections={intersections} />
                 );
               })}
             </defs>
