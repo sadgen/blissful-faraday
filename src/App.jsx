@@ -11,19 +11,9 @@ import CollectionLibrary from './components/CollectionLibrary';
 import { PlaybackSession } from './utils/playbackSession';
 import './library.css';
 import { usesMobileLayout } from './utils/layoutMode';
+import { galleryGrid } from './utils/galleryLayout';
 
 const detectMobileLayout = () => usesMobileLayout({ width: window.innerWidth, userAgent: navigator.userAgent, view: new URLSearchParams(window.location.search).get('view') });
-
-// Preset grid configurations for each tile count
-const GRID_PRESETS = {
-  1: { cols: 1, rows: 1 },
-  2: { cols: 1, rows: 2 },
-  3: { cols: 3, rows: 1 },
-  4: { cols: 2, rows: 2 },
-  5: { cols: 5, rows: 1 },
-  6: { cols: 2, rows: 3 },
-  12: { cols: 6, rows: 2 }
-};
 
 // Allowed tile counts
 const ALLOWED_TILE_COUNTS = [1, 3, 5, 12];
@@ -650,7 +640,7 @@ export default function App() {
   }, [recentPostDays, recentDlDays, personFilter]);
 
   // Get current grid config
-  const gridConfig = GRID_PRESETS[tileCount] || GRID_PRESETS[1];
+  const gridConfig = galleryGrid(tileCount);
 
   // Handle aspect ratio change from tiles - shrink height for landscape images
   const handleAspectRatioChange = useCallback((tileId, aspectRatio) => {
@@ -1151,6 +1141,7 @@ export default function App() {
       {libraryVisited && <CollectionLibrary
         isOpen={libraryOpen} onClose={() => setLibraryOpen(false)}
         scanDirectory={scanDirectory} sortMethod={sortMethod} setSortMethod={setSortMethod}
+        tileCount={tileCount} setTileCount={setTileCount} zoomScale={zoomScale} setZoomScale={setZoomScale}
         globalSpeed={globalSpeed} setGlobalSpeed={setGlobalSpeed}
         globalIsPlaying={globalIsPlaying && isDocumentVisible} setGlobalIsPlaying={setGlobalIsPlaying}
         globalTransitionEffect={globalTransitionEffect} videoSpeed={videoSpeed} imageSort={imageSort}

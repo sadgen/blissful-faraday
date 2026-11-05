@@ -6,8 +6,8 @@ export function libraryWindow(top, height, rowHeight, rowCount) {
   return { first, end, start: Math.max(0, first - 1), stop: Math.min(rowCount, end + 1) };
 }
 
-export function sameLibraryViewport(previous, next, rowHeight) {
+export function sameLibraryViewport(previous, next, rowHeight, overflow = 0) {
   if (previous.width !== next.width || previous.height !== next.height) return false;
-  return Math.floor(previous.top / rowHeight) === Math.floor(next.top / rowHeight)
-    && Math.ceil((previous.top + previous.height) / rowHeight) === Math.ceil((next.top + next.height) / rowHeight);
+  return Math.floor(Math.max(0, previous.top - overflow) / rowHeight) === Math.floor(Math.max(0, next.top - overflow) / rowHeight)
+    && Math.ceil((previous.top + previous.height + overflow) / rowHeight) === Math.ceil((next.top + next.height + overflow) / rowHeight);
 }
