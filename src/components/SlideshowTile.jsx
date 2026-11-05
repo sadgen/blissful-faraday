@@ -500,7 +500,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
             <img
               src={`/api/image?collection=${encodeURIComponent(holdFrame.coll)}&name=${encodeURIComponent(holdFrame.name)}`}
               alt=""
-              decoding="sync"
+              decoding={fixedCollection ? 'async' : 'sync'}
               draggable="false"
               className="slide-image-main"
             />
@@ -582,7 +582,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                     <img
                       src={getImageUrl(imgName)}
                       alt={imgName}
-                      decoding="sync"
+                      decoding={fixedCollection ? 'async' : 'sync'}
                       draggable="false"
                       className="slide-image-main"
                       onError={() => {
@@ -609,7 +609,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
       </div>
 
       {fixedCollection && images.length > 0 && <div className="library-cover" title="图集首图">
-        {isVideoFile(images[0]) ? <span>▶</span> : <img src={getImageUrl(images[0])} alt="图集首图" draggable="false" />}
+        {isVideoFile(images[0]) ? <span>▶</span> : <img src={getImageUrl(images[0])} alt="图集首图" decoding="async" draggable="false" />}
       </div>}
       {sessionExhausted && <div className="session-complete-badge">本轮已播完 · 可点「新一轮」继续</div>}
 
