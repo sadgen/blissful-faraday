@@ -66,6 +66,7 @@ export default function MobileControlSheet({
   onClearAllPins,
   onOpenGridView,
   onOpenLibrary,
+  isLibraryMode = false,
   onRestartPlayback,
 }) {
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
@@ -190,8 +191,8 @@ export default function MobileControlSheet({
               </div>
 
               <div className="mobile-action-btn-row" style={{ marginBottom: 12 }}>
-                <button type="button" className="mobile-action-btn primary" title="打开图集库"
-                  onClick={onOpenLibrary}><Library size={16} />图集库</button>
+                <button type="button" className="mobile-action-btn primary" title={isLibraryMode ? '返回固定窗口' : '打开图集库'}
+                  onClick={onOpenLibrary}><Library size={16} />{isLibraryMode ? '固定窗口' : '图集库'}</button>
                 <button type="button" className="mobile-action-btn" title="清空本次已看记录，重新播放一轮"
                   onClick={onRestartPlayback}><RefreshCw size={16} />新一轮</button>
               </div>

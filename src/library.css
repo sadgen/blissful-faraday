@@ -1,9 +1,3 @@
-.library-mode-dock { position: fixed; right: 16px; top: 12px; z-index: 110; display: flex; gap: 6px; }
-.library-mode-dock button, .collection-library button, .collection-library select {
-  color: #e2e8f0; background: rgba(20,25,39,.96); border: 1px solid rgba(192,160,255,.24);
-  border-radius: 8px; padding: 7px 10px; font-size: 12px; cursor: pointer;
-}
-.library-mode-dock button:hover, .collection-library button:hover { background: #302340; border-color: #a78bfa; }
 .collection-library { position: fixed; inset: 0; z-index: 30000; flex-direction: column; background: #000; color: #e2e8f0; padding-bottom: 50px; }
 .collection-library.is-mobile { padding-bottom: 0; }
 .library-scroller { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: thin; }
@@ -12,14 +6,9 @@
 .library-card { min-width: 0; place-self: center; position: relative; background: #000; border-radius: 8px; }
 .library-card .slideshow-tile { border-radius: 8px; isolation: isolate; }
 .collection-library.is-mobile .library-card, .collection-library.is-mobile .slideshow-tile { border-radius: 12px; }
-.library-card .slideshow-tile:hover { transform: none; box-shadow: none; border: none; }
-.library-card .tile-title { backdrop-filter: none; }
 .library-cover { position: absolute; top: 12px; right: 12px; width: 48px; height: 60px; border-radius: 6px; overflow: hidden; z-index: 5; border: 1px solid rgba(255,255,255,.5); background: #171b27; box-shadow: 0 3px 12px #000a; display: grid; place-items: center; pointer-events: none; }
 .library-cover img { width: 100%; height: 100%; object-fit: cover; }
 .library-card .tile-header { padding-right: 60px; }
-.library-card .tile-title > div { max-width: 100%; }
-.library-card .tile-overlay { pointer-events: none; }
-.library-card .tile-overlay button, .library-card .tile-overlay select, .library-card .tile-overlay input { pointer-events: auto; }
 .library-card .slideshow-tile.maximized { z-index: 500; }
 .library-seen { position: absolute; left: 10px; bottom: 42px; z-index: 6; font-size: 10px; color: #c4b5fd; background: #111827b8; border-radius: 5px; padding: 3px 5px; pointer-events: none; }
 .library-status { min-height: 64px; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 13px; color: #94a3b8; padding: 16px; }
@@ -30,30 +19,6 @@
 .library-placeholder { height: 100%; display: grid; place-items: center; overflow: hidden; color: #94a3b8; font-size: 12px; position: relative; }
 .library-placeholder img { position: absolute; width: 100%; height: 100%; object-fit: contain; opacity: .45; }
 .library-placeholder span { position: relative; padding: 8px; background: #10131db0; border-radius: 6px; }
-.library-control-dock { position: absolute; z-index: 90; bottom: 6px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border: 1px solid #ffffff20; border-radius: 20px; background: #0d121fdf; }
-.library-control-dock button { display: inline-flex; align-items: center; gap: 5px; border: none; background: transparent; padding: 7px; }
-.library-dock-title { display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; color: #c4b5fd; }
-.collection-library.is-mobile .library-control-dock { position: fixed; bottom: max(24px, env(safe-area-inset-bottom)); height: 56px; padding: 0 8px; border-radius: 28px; }
-.collection-library.is-mobile .library-control-dock button { width: 40px; height: 40px; justify-content: center; border: 1px solid #ffffff14; border-radius: 50%; }
-.collection-library.is-mobile .library-dock-label { display: none; }
-.library-settings-backdrop { position: absolute; inset: 0; z-index: 100; background: #0006; }
-.library-settings-panel { position: absolute; right: 16px; bottom: 58px; z-index: 110; width: min(420px, calc(100% - 32px)); max-height: calc(100% - 80px); overflow-y: auto; border: 1px solid #433456; border-radius: 16px; padding: 16px; background: #10131df8; box-shadow: 0 10px 40px #000a; }
-.library-settings-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.library-settings-heading strong { display: inline-flex; align-items: center; gap: 8px; }
-.library-settings-count { margin: 8px 0 18px; color: #94a3b8; font-size: 12px; }
-.library-settings-form { display: flex; flex-direction: column; gap: 14px; }
-.library-settings-form label { display: flex; align-items: center; gap: 10px; color: #94a3b8; font-size: 13px; }
-.library-settings-form select { flex: 1; min-width: 0; }
-.library-settings-form input { flex: 1; min-width: 0; accent-color: #a78bfa; }
-.collection-library.is-mobile .library-settings-panel { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 75dvh; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
-.library-account-panel { position: absolute; z-index: 150; right: 16px; bottom: 58px; max-height: calc(100% - 80px); width: min(420px, calc(100% - 32px)); overflow-y: auto; background: #10131dfc; border: 1px solid #433456; border-radius: 16px; padding: 14px; box-shadow: 0 10px 40px #000a; }
-.library-account-close { margin-bottom: 12px; }
-.collection-library.is-mobile .library-account-panel { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 75dvh; }
-.collection-library.is-mobile .tile-overlay { opacity: 1; }
-.collection-library.is-mobile .tile-header { padding: 8px 66px 8px 8px; }
-.collection-library.is-mobile .tile-controls-group { gap: 3px; }
-.collection-library.is-mobile .tile-header .tile-title { display: none; }
-.collection-library.is-mobile .tile-header::before { content: ''; flex: 1; }
-@media (max-width: 767px) {
-  .library-mode-dock { top: max(8px, env(safe-area-inset-top)); right: 8px; }
-}
+
+.library-status button { color: #e2e8f0; background: #141927; border: 1px solid #a78bfa55; border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+.library-card .mobile-card-container { touch-action: pan-y pinch-zoom; }

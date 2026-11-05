@@ -2,10 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Play, Pause, Library, Settings, Image as ImageIcon, ZoomIn, ZoomOut } from 'lucide-react';
 import MobileSlideshowCard from './MobileSlideshowCard';
 import ErrorBoundary from './ErrorBoundary';
-import MobileControlSheet from './MobileControlSheet';
-import FaradaySuiteMenu from './FaradaySuiteMenu';
-import MediaGridView from './MediaGridView';
-import useOverlayBackClose from '../hooks/useOverlayBackClose';
+import MobilePlaybackControls from './MobilePlaybackControls';
 import '../mobile.css';
 
 // Calculate mobile tile coordinates in viewport percentage space
@@ -98,7 +95,8 @@ function getMobileTileCoords(tileId, totalTiles, zoomScale) {
   };
 }
 
-export default function MobileLayout({
+export default function MobileLayout(props) {
+  const {
   collections,
   displayedCollections,
   dirResetKey,
@@ -178,38 +176,11 @@ export default function MobileLayout({
   libraryOpen = false,
   onOpenLibrary,
   onRestartPlayback,
-}) {
-  const [showZoomSlider, setShowZoomSlider] = useState(false);
-  const [isGridViewOpen, setIsGridViewOpen] = useState(false);
-  const sliderTimeoutRef = useRef(null);
-
-  // 手机返回键/边缘侧滑：配置抽屉与平铺检视打开时只收起浮层。
-  // 注意声明顺序在前：与平铺检视同拍交接时先释放抽屉的哨兵，检视再继承。
-  useOverlayBackClose(isSettingsOpen, () => setIsSettingsOpen(false));
-  useOverlayBackClose(isGridViewOpen, () => setIsGridViewOpen(false));
-
+} = props;
   const filteredCollections = displayedCollections;
 
   // 每张卡片可用的图集池：被固定的卡片用其账号内列表，其余用面板范围列表
   const collectionsForTile = (index) => tileCollectionsMap[index] || collections;
-
-  const triggerZoomSliderBriefly = () => {
-    setShowZoomSlider(true);
-    if (sliderTimeoutRef.current) {
-      clearTimeout(sliderTimeoutRef.current);
-    }
-    sliderTimeoutRef.current = setTimeout(() => {
-      setShowZoomSlider(false);
-    }, 2500);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (sliderTimeoutRef.current) {
-        clearTimeout(sliderTimeoutRef.current);
-      }
-    };
-  }, []);
 
   // Sync mode: single timer that drives all tiles simultaneously
   const [syncTrigger, setSyncTrigger] = React.useState(0);
@@ -425,161 +396,8 @@ export default function MobileLayout({
         )}
       </main>
 
-      {/* 3. Floating Bottom Control Pill */}
-      {collections.length > 0 && (
-        <div className="mobile-floating-pill">
-          {/* Faraday Suite Switcher */}
-          <FaradaySuiteMenu currentApp="gallery" direction="up" />
+      {!libraryOpen && <MobilePlaybackControls {...props} />}
 
-          {/* Settings Trigger */}
-          <button 
-            type="button"
-            className="mobile-pill-btn"
-            onClick={() => setIsSettingsOpen(true)}
-          >
-            <Settings size={18} />
-          </button>
-
-          <button type="button" className="mobile-pill-btn mobile-library-entry"
-            title="切换到图集库" aria-label="图集库" onClick={onOpenLibrary}>
-            <Library size={18} /><span>图集库</span>
-          </button>
-
-          {/* Central Play/Pause button */}
-          <button 
-            type="button"
-            className="mobile-pill-btn play-pause"
-            onClick={() => setGlobalIsPlaying(!globalIsPlaying)}
-          >
-            {globalIsPlaying ? <Pause size={20} style={{ fill: 'white' }} /> : <Play size={20} style={{ fill: 'white' }} />}
-          </button>
-        </div>
-      )}
-
-      {/* 4. Glassmorphic Slide-Up Settings Drawer */}
-      <MobileControlSheet
-        onOpenLibrary={onOpenLibrary} onRestartPlayback={onRestartPlayback}
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        collections={collections}
-        tileCount={tileCount}
-        setTileCount={setTileCount}
-        isAutoTiling={isAutoTiling}
-        setIsAutoTiling={setIsAutoTiling}
-        globalSpeed={globalSpeed}
-        setGlobalSpeed={setGlobalSpeed}
-        sortMethod={sortMethod}
-        setSortMethod={setSortMethod}
-        shuffleAllTiles={shuffleAllTiles}
-        zoomScale={zoomScale}
-        setZoomScale={setZoomScale}
-        zoomIn={zoomIn}
-        zoomOut={zoomOut}
-        inputScanDir={inputScanDir}
-        setInputScanDir={setInputScanDir}
-        handleSaveDirectory={handleSaveDirectory}
-        dirError={dirError}
-        isSubmittingDir={isSubmittingDir}
-        scanDirectory={scanDirectory}
-        fetchCacheInfo={fetchCacheInfo}
-        cacheInfo={cacheInfo}
-        cacheMessage={cacheMessage}
-        setCacheMessage={setCacheMessage}
-        handleClearCache={handleClearCache}
-        isClearingCache={isClearingCache}
-        directoryHistory={directoryHistory}
-        onRemoveHistoryItem={onRemoveHistoryItem}
-        adminConfig={adminConfig}
-        authError={authError}
-        fetchAdminConfig={fetchAdminConfig}
-        onUpdateConfig={onUpdateConfig}
-        onRevokeSession={onRevokeSession}
-        onClearLogs={onClearLogs}
-        onLogout={onLogout}
-        isSyncMode={isSyncMode}
-        setIsSyncMode={setIsSyncMode}
-        globalTransitionEffect={globalTransitionEffect}
-        setGlobalTransitionEffect={setGlobalTransitionEffect}
-        videoSpeed={videoSpeed}
-        setVideoSpeed={setVideoSpeed}
-        imageSort={imageSort}
-        setImageSort={setImageSort}
-        recentPostDays={recentPostDays}
-        setRecentPostDays={setRecentPostDays}
-        recentDlDays={recentDlDays}
-        setRecentDlDays={setRecentDlDays}
-        personFilter={personFilter}
-        setPersonFilter={setPersonFilter}
-        accountFilter={accountFilter}
-        onSelectAccount={onSelectAccount}
-        pinnedAccounts={pinnedAccounts}
-        onUnpinTile={onUnpinTile}
-        onClearAllPins={onClearAllPins}
-        onOpenGridView={() => setIsGridViewOpen(true)}
-      />
-
-      {/* 5. Media Grid View Modal for mobile */}
-      <MediaGridView
-        isOpen={isGridViewOpen}
-        onClose={() => setIsGridViewOpen(false)}
-        accountFilter={accountFilter}
-        personFilter={personFilter}
-      />
-
-      {/* 6. Floating Vertical Zoom Slider on Right Screen Edge */}
-      <div 
-        className="mobile-edge-zoom-sensor"
-        onTouchStart={triggerZoomSliderBriefly}
-        onTouchMove={triggerZoomSliderBriefly}
-      />
-
-      <div 
-        className={`mobile-edge-zoom-panel ${showZoomSlider ? 'visible' : ''}`}
-        onTouchStart={triggerZoomSliderBriefly}
-        onTouchMove={triggerZoomSliderBriefly}
-      >
-        <button 
-          type="button" 
-          className="mobile-edge-zoom-btn"
-          onClick={() => {
-            zoomIn();
-            triggerZoomSliderBriefly();
-          }}
-        >
-          <ZoomIn size={16} />
-        </button>
-
-        <div className="mobile-edge-zoom-slider-wrapper">
-          <input 
-            type="range"
-            min="0.3"
-            max="1.5"
-            step="0.05"
-            value={zoomScale}
-            onChange={(e) => {
-              setZoomScale(parseFloat(e.target.value));
-              triggerZoomSliderBriefly();
-            }}
-            className="mobile-edge-zoom-input"
-          />
-        </div>
-
-        <button 
-          type="button" 
-          className="mobile-edge-zoom-btn"
-          onClick={() => {
-            zoomOut();
-            triggerZoomSliderBriefly();
-          }}
-        >
-          <ZoomOut size={16} />
-        </button>
-
-        {/* Zoom scale floating percentage bubble */}
-        <div className="mobile-edge-zoom-bubble">
-          {Math.round(zoomScale * 100)}%
-        </div>
-      </div>
     </div>
   );
 }

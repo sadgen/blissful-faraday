@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import DesktopLayout from './components/DesktopLayout';
+import DesktopPlaybackControls from './components/DesktopPlaybackControls';
+import MobilePlaybackControls from './components/MobilePlaybackControls';
 import MobileLayout from './components/MobileLayout';
 import ErrorBoundary from './components/ErrorBoundary';
 import UndoToast from './components/UndoToast';
@@ -85,6 +87,7 @@ export default function App() {
   const [globalRefreshTrigger, setGlobalRefreshTrigger] = useState(0);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryVisited, setLibraryVisited] = useState(false);
+  const [libraryReloadTrigger, setLibraryReloadTrigger] = useState(0);
   const [playbackRound, setPlaybackRound] = useState(0);
   const [, setSeenRevision] = useState(0);
   const sessionRef = useRef(new PlaybackSession());
@@ -160,6 +163,7 @@ export default function App() {
 
   // Settings drawer state
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const closeLibrary = useCallback(() => { setIsSettingsOpen(false); setLibraryOpen(false); }, []);
   const openLibrary = useCallback(() => {
     setIsSettingsOpen(false);
     setLibraryVisited(true);
@@ -1132,14 +1136,94 @@ export default function App() {
     );
   }
 
+  const libraryControlProps = {
+    onOpenLibrary: closeLibrary,
+    onRestartPlayback: restartPlaybackRound,
+    requestNextCollection: requestNextCollection,
+    playbackRound: playbackRound,
+    libraryOpen: libraryOpen,
+    collections: collections,
+    displayedCollections: displayedCollections,
+    dirResetKey: dirResetKey,
+    handleCollectionChangeForTile: handleCollectionChangeForTile,
+    globalSpeed: globalSpeed,
+    globalIsPlaying: globalIsPlaying && isDocumentVisible,
+    isDocumentVisible: isDocumentVisible,
+    globalRefreshTrigger: globalRefreshTrigger,
+    activeTileCount: activeTileCount,
+    globalTransitionEffect: globalTransitionEffect,
+    isSyncMode: isSyncMode,
+    setIsSyncMode: setIsSyncMode,
+    handleAspectRatioChange: handleAspectRatioChange,
+    sortMethod: sortMethod,
+    isLoading: isLoading,
+    fetchError: fetchError,
+    scanDirectory: scanDirectory,
+    fetchCollections: fetchCollections,
+    setIsSettingsOpen: setIsSettingsOpen,
+    isSettingsOpen: isSettingsOpen,
+    tileCount: tileCount,
+    setTileCount: setTileCount,
+    isAutoTiling: isAutoTiling,
+    setIsAutoTiling: setIsAutoTiling,
+    setGlobalSpeed: setGlobalSpeed,
+    setGlobalIsPlaying: setGlobalIsPlaying,
+    shuffleAllTiles: () => { shuffleAllTiles(); setLibraryReloadTrigger(v => v + 1); },
+    setGlobalTransitionEffect: setGlobalTransitionEffect,
+    setSortMethod: setSortMethod,
+    zoomScale: zoomScale,
+    setZoomScale: setZoomScale,
+    zoomIn: zoomIn,
+    zoomOut: zoomOut,
+    inputScanDir: inputScanDir,
+    setInputScanDir: setInputScanDir,
+    handleSaveDirectory: handleSaveDirectory,
+    dirError: dirError,
+    isSubmittingDir: isSubmittingDir,
+    fetchCacheInfo: fetchCacheInfo,
+    setCacheMessage: setCacheMessage,
+    cacheInfo: cacheInfo,
+    cacheMessage: cacheMessage,
+    handleClearCache: handleClearCache,
+    isClearingCache: isClearingCache,
+    gridConfig: gridConfig,
+    directoryHistory: directoryHistory,
+    onRemoveHistoryItem: handleRemoveHistoryItem,
+    adminConfig: adminConfig,
+    authError: authError,
+    fetchAdminConfig: fetchAdminConfig,
+    onUpdateConfig: handleUpdateAdminConfig,
+    onRevokeSession: handleRevokeSession,
+    onClearLogs: handleClearLogs,
+    onLogout: handleLogout,
+    videoSpeed: videoSpeed,
+    setVideoSpeed: setVideoSpeed,
+    imageSort: imageSort,
+    setImageSort: setImageSort,
+    recentPostDays: recentPostDays,
+    setRecentPostDays: setRecentPostDays,
+    recentDlDays: recentDlDays,
+    setRecentDlDays: setRecentDlDays,
+    personFilter: personFilter,
+    setPersonFilter: setPersonFilter,
+    accountFilter: accountFilter,
+    setAccountFilter: setAccountFilter,
+    onSelectAccount: handleSelectAccount,
+    pinnedAccounts: pinnedAccounts,
+    tileCollectionsMap: tileCollectionsMap,
+    onToggleTilePin: handleToggleTilePin,
+    onUnpinTile: handleUnpinTile,
+    onClearAllPins: handleClearAllPins,
+    onQueueDelete: queueDelete,
+    isLibraryMode: true,
+    zoomSliderRef: zoomSliderRef,
+  };
+  const libraryPlaybackControls = isMobile ? <MobilePlaybackControls {...libraryControlProps} /> : <DesktopPlaybackControls {...libraryControlProps} />;
+
   const libraryControls = (
     <>
-      {!libraryOpen && !isMobile && <div className="library-mode-dock">
-        <button title="切换到图集库" onClick={openLibrary}>▦ 图集库</button>
-        <button title="清空本次已看记录，重新播放一轮" onClick={restartPlaybackRound}>↻ 新一轮</button>
-      </div>}
       {libraryVisited && <CollectionLibrary
-        isOpen={libraryOpen} onClose={() => setLibraryOpen(false)}
+        isOpen={libraryOpen} onClose={closeLibrary} playbackControls={libraryPlaybackControls} controlsOpen={isSettingsOpen} isSyncMode={isSyncMode} refreshTrigger={libraryReloadTrigger}
         scanDirectory={scanDirectory} sortMethod={sortMethod} setSortMethod={setSortMethod}
         tileCount={tileCount} setTileCount={setTileCount} zoomScale={zoomScale} setZoomScale={setZoomScale}
         globalSpeed={globalSpeed} setGlobalSpeed={setGlobalSpeed}
@@ -1246,6 +1330,7 @@ export default function App() {
     <ErrorBoundary>
       <div style={{ display: libraryOpen ? 'none' : undefined }} inert={libraryOpen ? '' : undefined}>
       <DesktopLayout
+      onOpenLibrary={openLibrary} onRestartPlayback={restartPlaybackRound}
       requestNextCollection={requestNextCollection} playbackRound={playbackRound} libraryOpen={libraryOpen}
       collections={collections}
       displayedCollections={displayedCollections}

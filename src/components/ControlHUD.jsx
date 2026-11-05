@@ -50,6 +50,9 @@ export default function ControlHUD({
   onUnpinTile,
   onClearAllPins,
   onOpenGridView,
+  onOpenLibrary,
+  onRestartPlayback,
+  isLibraryMode = false,
 }) {
   const [isAccountsOpen, setIsAccountsOpen] = useState(false);
   const accountsRef = useRef(null);
@@ -90,6 +93,13 @@ export default function ControlHUD({
             <span className="hud-brand-text">BLISSFUL FARADAY</span>
           </div>
         </div>
+
+        {onOpenLibrary && <div className="hud-section hud-section-compact">
+          <button type="button" className="glass-button" title={isLibraryMode ? '返回固定窗口' : '切换到图集库'} onClick={onOpenLibrary} style={{ padding: '5px 8px', fontSize: '0.65rem' }}>
+            <LayoutGrid size={13} />{isLibraryMode ? '固定窗口' : '图集库'}
+          </button>
+          <button type="button" className="tile-mini-btn" title="清空本次已看记录，重新播放一轮" onClick={onRestartPlayback}><Shuffle size={13} /></button>
+        </div>}
 
         {/* 1. Grid Tile Count (分屏) */}
         <div className="hud-section hud-section-compact">

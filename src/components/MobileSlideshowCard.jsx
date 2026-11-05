@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { Play, Pause, X, ChevronRight, ChevronLeft, Maximize2, Minimize2, Settings, Shuffle, UserCheck, UserX } from 'lucide-react';
 import { isVideoFile, getImageDimensions, prettyCollectionName, accountOf } from '../utils/imageHelpers';
 
-export default function MobileSlideshowCard({
+const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
   tileId,
   collections,
   displayedCollections,
@@ -30,7 +30,11 @@ export default function MobileSlideshowCard({
   pinnedAccount = null,
   onSelectAccount,
   personFilter = '-',
-}) {
+  fixedCollection = false,
+  resumeFrame = null,
+  onFrameChange,
+  onViewed,
+}, ref) {
   const [currentCollName, setCurrentCollName] = useState(initialCollectionName || '');
   const [images, setImages] = useState([]);
   // images 数组归属的图集名：切集加载期间旧图继续显示，URL 须用旧集名
@@ -64,6 +68,8 @@ export default function MobileSlideshowCard({
   const isLongPressTriggeredRef = useRef(false);
 
   const [showOverlay, setShowOverlay] = useState(false);
+  const libraryTouch = useRef(null);
+  const resumeFrameRef = useRef(resumeFrame);
   const overlayTimerRef = useRef(null);
 
   const triggerOverlayBriefly = useCallback((duration = 2500) => {
@@ -88,6 +94,7 @@ export default function MobileSlideshowCard({
     };
   }, []);
 
+  const loadCollectionDetails = !fixedCollection || showOverlay;
   // Fetch collection info (username + full_name) & person meta
   useEffect(() => {
     if (!currentCollName) {
@@ -95,6 +102,7 @@ export default function MobileSlideshowCard({
       setPersonMeta({});
       return;
     }
+    if (!loadCollectionDetails) return;
     let cancelled = false;
     fetch(`/api/collection/info?collection=${encodeURIComponent(currentCollName)}`)
       .then(res => res.json())
@@ -105,7 +113,7 @@ export default function MobileSlideshowCard({
       .then(data => { if (!cancelled && data && data.media) setPersonMeta(data.media); })
       .catch(() => { if (!cancelled) setPersonMeta({}); });
     return () => { cancelled = true; };
-  }, [currentCollName]);
+  }, [currentCollName, loadCollectionDetails]);
 
   const transitionEffect = localTransitionEffect || globalTransitionEffect || 'none';
 
@@ -129,7 +137,7 @@ export default function MobileSlideshowCard({
 
   // Preload cache for faster image switching
   const preloadCacheRef = useRef(new Map());
-  const PRELOAD_COUNT = 3;
+  const PRELOAD_COUNT = fixedCollection ? 1 : 3;
 
   const activeIdxRef = useRef(activeIdx);
   const imagesRef = useRef(images);
@@ -218,7 +226,7 @@ export default function MobileSlideshowCard({
 
   // Detect aspect ratio when active image index changes
   useEffect(() => {
-    if (images.length > 0 && activeIdx >= 0 && activeIdx < images.length) {
+    if (!fixedCollection && images.length > 0 && activeIdx >= 0 && activeIdx < images.length) {
       detectAspectRatio(imagesColl || currentCollName, images[activeIdx]);
     }
   }, [activeIdx, currentCollName, imagesColl, images.length]);
@@ -233,6 +241,10 @@ export default function MobileSlideshowCard({
       return;
     }
 
+    let cancelled = false;
+    let requestController = null;
+    const loadTimers = [];
+
     const fetchImages = async () => {
       // 15s 硬超时：目录请求挂死会让 isLoadingRef 永远为 true，推进守卫冻结窗口
       let timedOut = false;
@@ -241,7 +253,9 @@ export default function MobileSlideshowCard({
         applyLoadingState(true);
         setLoadError('');
         const controller = new AbortController();
+        requestController = controller;
         timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 15000);
+        loadTimers.push(timeoutId);
         const pParam = personFilter !== '-' ? `&person=${encodeURIComponent(personFilter)}` : '';
         const res = await fetch(`/api/collection/images?collection=${encodeURIComponent(currentCollName)}&sort=${imageSort}${pParam}`, { signal: controller.signal });
         if (!res.ok) {
@@ -255,6 +269,7 @@ export default function MobileSlideshowCard({
 
         // Instagram 帖子结构：按 帖子时间倒序 + 帖内 carousel 顺序 重排，普通图集不变
         setPostIndex(null);
+        if (!(fixedCollection && currentCollName.includes('::'))) {
         try {
           const pres = await fetch(`/api/collection/posts?collection=${encodeURIComponent(currentCollName)}`, { signal: controller.signal });
           if (pres.ok) {
@@ -281,6 +296,8 @@ export default function MobileSlideshowCard({
           }
         } catch { /* 帖子接口不可用：退回默认排序 */ }
 
+        }
+
         // Detect video files
         const videoExts = new Set(['.mp4', '.webm', '.ogg', '.mov', '.avi', '.mkv']);
         videoFileNames.clear();
@@ -291,6 +308,7 @@ export default function MobileSlideshowCard({
 
         // Preload first image before switching (prevents black flash)
         const applyImages = () => {
+          if (cancelled || controller.signal.aborted) return;
           if (timeoutId) clearTimeout(timeoutId);
           // 换集瞬间旧容器整体卸载：先把旧集当前帧留作垫底，盖住新 img 挂载解码空档
           const prevName = imagesRef.current[activeIdxRef.current];
@@ -304,7 +322,10 @@ export default function MobileSlideshowCard({
           setImages(newImages);
           setImagesColl(currentCollName);
           let startIdx = 0;
-          if (shouldStartFromLastRef.current && newImages.length > 0) {
+          if (resumeFrameRef.current?.coll === currentCollName) {
+            startIdx = Math.max(0, newImages.indexOf(resumeFrameRef.current.name));
+            resumeFrameRef.current = null;
+          } else if (shouldStartFromLastRef.current && newImages.length > 0) {
             startIdx = newImages.length - 1;
             shouldStartFromLastRef.current = false;
           }
@@ -313,18 +334,19 @@ export default function MobileSlideshowCard({
           applyLoadingState(false);
           restartAutoChain();
           if (newImages.length > 0) {
-            detectAspectRatio(currentCollName, newImages[0]);
-            setTimeout(() => preloadImages(startIdx + 1, PRELOAD_COUNT), 1000);
+            if (!fixedCollection) detectAspectRatio(currentCollName, newImages[startIdx]);
+            loadTimers.push(setTimeout(() => preloadImages(startIdx + 1, PRELOAD_COUNT), 1000));
           }
         };
 
-        if (newImages.length > 0) {
+        if (newImages.length > 0 && !isVideoFile(newImages[0])) {
           const imgUrl = `/api/image?collection=${encodeURIComponent(currentCollName)}&name=${encodeURIComponent(newImages[0])}`;
           const preloadImg = new Image();
           // 首图 15s 仍未就绪就直接切换（宁可显示加载中的图也不冻结窗口）
           let settled = false;
           const applyOnce = () => { if (!settled) { settled = true; applyImages(); } };
           const imgFallback = setTimeout(() => applyOnce(), 15000);
+          loadTimers.push(imgFallback);
           preloadImg.onload = () => { clearTimeout(imgFallback); applyOnce(); };
           preloadImg.onerror = () => { clearTimeout(imgFallback); applyOnce(); };
           preloadImg.src = imgUrl;
@@ -348,6 +370,9 @@ export default function MobileSlideshowCard({
     fetchImages();
 
     return () => {
+      cancelled = true;
+      requestController?.abort();
+      loadTimers.forEach(clearTimeout);
       // 在途推进的 nextIdx 属于旧集：换集即作废，防止其完成时把旧下标套到新集上
       if (pendingAdvanceRef.current) {
         try { pendingAdvanceRef.current.controller.abort(); } catch {}
@@ -428,7 +453,7 @@ export default function MobileSlideshowCard({
 
   const duration = globalSpeed / localSpeedMult;
   // Single-image collections still auto-advance as long as another collection exists to rotate into
-  const hasNextTarget = images.length > 1 || collections.length > 1 || !!onRequestNextCollection;
+  const hasNextTarget = images.length > 1 || (!fixedCollection && (collections.length > 1 || !!onRequestNextCollection));
   // 当前是视频时暂停计时切换，由视频 onEnded 播完再推进（与桌面一致，长视频不被掐断）
   const activeName = images[activeIdx];
   const isCurrentVideo = !!activeName && (isVideoFile(activeName) || videoFileNames.has(activeName));
@@ -617,6 +642,7 @@ export default function MobileSlideshowCard({
       };
       img.src = imgUrl;
     };
+    if (fixedCollection) { loadFull(); return; }
     fetch(imgUrl, {
       method: 'GET',
       headers: { 'Range': 'bytes=0-65535' },
@@ -652,6 +678,10 @@ export default function MobileSlideshowCard({
     const currentCollNameVal = currentCollNameRef.current;
 
     if (nextIdx >= currentImages.length) {
+      if (fixedCollection) {
+        if (currentImages.length > 1) preloadAndAdvance(0, currentCollNameVal, currentIdx);
+        return;
+      }
       const nextCollName = requestNext();
       if (!nextCollName) return;
       setCurrentCollName(nextCollName);
@@ -667,6 +697,7 @@ export default function MobileSlideshowCard({
       resetProgressBar();
       return;
     } else if (nextIdx < 0) {
+      if (fixedCollection) return;
       // Explicit backward navigation may replay earlier albums, but must never
       // consume the queue reserved for unseen forward playback.
       const previous = getNextUniqueCollection(-1);
@@ -687,7 +718,7 @@ export default function MobileSlideshowCard({
   advanceSlideRef.current = advanceSlide;
 
   const skipToNextCollection = (direction = 1) => {
-    if (isLoadingRef.current) return;
+    if (fixedCollection || isLoadingRef.current) return;
     const next = direction < 0 ? getNextUniqueCollection(-1) : requestNext();
     if (!next) return;
     isLoadingRef.current = true;
@@ -706,7 +737,7 @@ export default function MobileSlideshowCard({
   }, [globalIsPlaying, localIsPlaying, sessionExhausted, activeIdx, imagesColl]);
 
   useEffect(() => {
-    if (isLoadingImages || !globalIsPlaying || !currentCollName) return;
+    if (fixedCollection || isLoadingImages || !globalIsPlaying || !currentCollName) return;
     if (!loadError && (imagesColl !== currentCollName || images.length)) return;
     const timer = setTimeout(skipToNextCollection, 500);
     return () => clearTimeout(timer);
@@ -758,6 +789,11 @@ export default function MobileSlideshowCard({
 
   // TOUCH GESTURE HANDLERS
   const handleTouchStart = (e) => {
+    if (fixedCollection) {
+      const touch = e.touches[0];
+      libraryTouch.current = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, dx: 0, dy: 0 } : null;
+      return;
+    }
     if (e.touches.length !== 1) return;
     const t = e.touches[0];
     setTouchStart({ x: t.clientX, y: t.clientY });
@@ -784,6 +820,13 @@ export default function MobileSlideshowCard({
   };
 
   const handleTouchMove = (e) => {
+    if (fixedCollection) {
+      if (libraryTouch.current && e.touches.length === 1) {
+        libraryTouch.current.dx = e.touches[0].clientX - libraryTouch.current.x;
+        libraryTouch.current.dy = e.touches[0].clientY - libraryTouch.current.y;
+      }
+      return;
+    }
     if (!isSwiping || e.touches.length !== 1) return;
     const t = e.touches[0];
     const dx = t.clientX - touchStart.x;
@@ -801,6 +844,19 @@ export default function MobileSlideshowCard({
   };
 
   const handleTouchEnd = (e) => {
+    if (fixedCollection) {
+      const touch = libraryTouch.current;
+      libraryTouch.current = null;
+      if (!touch || Math.abs(touch.dy) > Math.max(10, Math.abs(touch.dx))) return;
+      if (Math.abs(touch.dx) > 40) advanceSlide(touch.dx < 0 ? 1 : -1);
+      else {
+        const now = Date.now();
+        if (now - lastTapRef.current < 300) setLocalIsPlaying(v => !v);
+        lastTapRef.current = now;
+      }
+      triggerOverlayBriefly();
+      return;
+    }
     if (!isSwiping) return;
     setIsSwiping(false);
     triggerOverlayBriefly(2500);
@@ -854,6 +910,24 @@ export default function MobileSlideshowCard({
     // 切集加载期间 currentCollName 已变，旧图必须按 imagesColl（旧集名）取
     return `/api/image?collection=${encodeURIComponent(imagesColl || currentCollName)}&name=${encodeURIComponent(imgName)}`;
   };
+
+  useImperativeHandle(ref, () => ({
+    previousSlide: () => advanceSlideRef.current?.(-1),
+    nextSlide: () => advanceSlideRef.current?.(1),
+  }), []);
+  useEffect(() => {
+    if (!isLoadingImages && imagesColl === currentCollName && images[activeIdx]) {
+      onFrameChange?.({ coll: imagesColl, name: images[activeIdx], firstName: images[0], videoTime: 0 });
+    }
+  }, [imagesColl, currentCollName, images, activeIdx, isLoadingImages, onFrameChange]);
+  const mediaPlaying = globalIsPlaying && localIsPlaying && !sessionExhausted;
+  const bindVideo = useCallback(el => {
+    videoElementRef.current = el;
+    if (!el) return;
+    el.playbackRate = videoSpeed;
+    if (mediaPlaying) el.play().catch(() => {});
+    else el.pause();
+  }, [mediaPlaying, videoSpeed]);
 
   // Precise grid layout parsing for mobile to ensure perfectly aligned centering shifts without boundary overflow
   let cols = 2;
@@ -957,6 +1031,7 @@ export default function MobileSlideshowCard({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
+        onClick={() => triggerOverlayBriefly()}
         style={{
           // Apply centering offset to prevent screen overflow, while supporting smooth physical swipe dragging
           transform: isSwiping 
@@ -966,9 +1041,13 @@ export default function MobileSlideshowCard({
           width: '100%',
           height: '100%',
           transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
-          ...maskStyle
+          ...maskStyle,
+          ...(fixedCollection ? { touchAction: 'pan-y pinch-zoom' } : {}),
         }}
       >
+        {fixedCollection && images.length > 0 && <div className="library-cover" title="图集首图">
+          {isVideoFile(images[0]) ? <span>▶</span> : <img src={getImageUrl(images[0])} alt="图集首图" decoding="async" draggable="false" />}
+        </div>}
         {/* Swipe instruction overlay for user education */}
         <div className="mobile-swipe-badge">
           {images.length > 0 ? `${activeIdx + 1} / ${images.length}` : '0 / 0'} 
@@ -1151,7 +1230,7 @@ export default function MobileSlideshowCard({
                   boxShadow: '0 10px 25px rgba(0,0,0,0.5)'
                 }}
               >
-                <div>
+                {!fixedCollection && <div>
                   <label style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>
                     更换图片集:
                   </label>
@@ -1169,7 +1248,7 @@ export default function MobileSlideshowCard({
                       <option key={name} value={name}>{prettyCollectionName(name)}</option>
                     ))}
                   </select>
-                </div>
+                </div>}
                 <div>
                   <label style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>
                     播放速度倍率:
@@ -1207,7 +1286,7 @@ export default function MobileSlideshowCard({
                     <option value="none">关闭动画</option>
                   </select>
                 </div>
-                <button
+                {!fixedCollection && <button
                   onClick={() => { setShowConfig(false); selectRandomCollection(); }}
                   className="glass-button"
                   style={{
@@ -1217,7 +1296,7 @@ export default function MobileSlideshowCard({
                   }}
                 >
                   <Shuffle size={11} /> 随机换一组
-                </button>
+                </button>}
               </div>
             )}
 
@@ -1331,21 +1410,18 @@ export default function MobileSlideshowCard({
                   {isVideo ? (
                     isActive ? (
                       <video
-                        ref={el => {
-                          videoElementRef.current = el;
-                          if (el) {
-                            el.playbackRate = videoSpeed;
-                            if (globalIsPlaying && localIsPlaying && !sessionExhausted) el.play().catch(() => {});
-                            else el.pause();
-                          }
-                        }}
+                        ref={bindVideo}
                         src={getImageUrl(imgName)}
                         muted
                         autoPlay={globalIsPlaying && localIsPlaying && !sessionExhausted}
                         playsInline
+                        loop={fixedCollection && images.length === 1}
+                        onTimeUpdate={e => onFrameChange?.({ coll: imagesColl, name: imgName, firstName: images[0], videoTime: e.target.currentTime })}
                         preload="auto"
                         onEnded={() => { if (globalIsPlaying && localIsPlaying && !sessionExhausted) advanceSlide(1); }}
                         onLoadedMetadata={(e) => {
+                          if (resumeFrame?.name === imgName && resumeFrame.videoTime > 0) e.target.currentTime = Math.min(resumeFrame.videoTime, e.target.duration || resumeFrame.videoTime);
+                          onViewed?.(currentCollName);
                           e.target.playbackRate = videoSpeed;
                           if (globalIsPlaying && localIsPlaying && !sessionExhausted) e.target.play().catch(() => {});
                         }}
@@ -1371,7 +1447,8 @@ export default function MobileSlideshowCard({
                       <img
                         src={getImageUrl(imgName)}
                         alt={imgName}
-                        decoding="sync"
+                        decoding={fixedCollection ? 'async' : 'sync'}
+                        onLoad={() => onViewed?.(currentCollName)}
                         className="mobile-card-image"
                         onError={() => {
                           // 文件已被删除/不存在：剔除出播放队列，卡在末尾则换下一图集
@@ -1419,4 +1496,6 @@ export default function MobileSlideshowCard({
 
     </>
   );
-}
+});
+
+export default MobileSlideshowCard;

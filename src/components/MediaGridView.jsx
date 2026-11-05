@@ -132,7 +132,7 @@ export default function MediaGridView({
   if (!isOpen) return null;
 
   return (
-    <div
+    <div data-gallery-grid-view
       style={{
         position: 'fixed',
         inset: 0,
