@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import {
   Play, Pause, Shuffle, Settings, Columns, Image, Sliders, ChevronDown,
   Sparkles, ZoomIn, ZoomOut, FolderOpen, ArrowUpDown, Instagram, LayoutGrid,
-  SlidersHorizontal, X
+  SlidersHorizontal, X, ArrowUp, ArrowDown
 } from 'lucide-react';
 import FaradaySuiteMenu from './FaradaySuiteMenu';
 import AccountList from './AccountList';
@@ -29,6 +29,8 @@ export default function ControlHUD({
   setGlobalTransitionEffect,
   sortMethod,
   setSortMethod,
+  sortDirs,
+  setSortDirs,
   zoomScale,
   setZoomScale,
   onZoomIn,
@@ -81,6 +83,15 @@ export default function ControlHUD({
 
   // 判断“更多”内是否有非默认配置生效（显示小紫点提醒）
   const hasMoreActive = (recentPostDays > 0) || (recentDlDays > 0) || (zoomScale !== 1) || (videoSpeed !== 2) || (imageSort !== 'name');
+
+  // 排序方向切换（随机无方向）：名称 asc=A→Z / 时间 asc=最早在前
+  const sortDirDisabled = sortMethod === 'random';
+  const activeSortDir = sortDirDisabled ? null : sortDirs?.[sortMethod];
+  const sortDirTitle = sortDirDisabled
+    ? '随机排序无方向'
+    : sortMethod === 'name'
+      ? (activeSortDir === 'asc' ? '名称正序（A→Z），点击切换倒序' : '名称倒序（Z→A），点击切换正序')
+      : (activeSortDir === 'asc' ? '时间正序（最早在前），点击切换倒序' : '时间倒序（最新在前），点击切换正序');
 
   return (
     <>
@@ -289,6 +300,31 @@ export default function ControlHUD({
                 )}
               </button>
             ))}
+            <button
+              onClick={() => {
+                if (sortDirDisabled) return;
+                setSortDirs(prev => ({ ...prev, [sortMethod]: prev[sortMethod] === 'asc' ? 'desc' : 'asc' }));
+              }}
+              disabled={sortDirDisabled}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                borderLeft: '1px solid rgba(255,255,255,0.12)',
+                color: sortDirDisabled ? 'var(--text-muted)' : 'var(--accent-purple)',
+                opacity: sortDirDisabled ? 0.4 : 1,
+                cursor: sortDirDisabled ? 'not-allowed' : 'pointer',
+                fontSize: '0.58rem',
+                padding: '2px 2px 2px 6px',
+                marginLeft: 2,
+                borderRadius: '3px',
+                display: 'flex',
+                alignItems: 'center',
+                transition: 'var(--transition-smooth)',
+              }}
+              title={sortDirTitle}
+            >
+              {activeSortDir === 'asc' ? <ArrowUp size={9} /> : <ArrowDown size={9} />}
+            </button>
           </div>
         </div>
 

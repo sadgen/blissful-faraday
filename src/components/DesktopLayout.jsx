@@ -26,6 +26,8 @@ export default function DesktopLayout(props) {
   globalTransitionEffect,
   handleAspectRatioChange,
   sortMethod,
+  sortDirs,
+  setSortDirs,
   isLoading,
   fetchError,
   scanDirectory,
@@ -338,7 +340,6 @@ export default function DesktopLayout(props) {
       )}
 
       {!libraryOpen && <DesktopPlaybackControls {...props} />}
-
     </div>
   );
 }

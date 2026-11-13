@@ -36,6 +36,8 @@ export default function DesktopPlaybackControls({
   shuffleAllTiles,
   setGlobalTransitionEffect,
   setSortMethod,
+  sortDirs,
+  setSortDirs,
   zoomScale,
   setZoomScale,
   zoomIn,
@@ -163,6 +165,8 @@ export default function DesktopPlaybackControls({
           setGlobalTransitionEffect={setGlobalTransitionEffect}
           sortMethod={sortMethod}
           setSortMethod={setSortMethod}
+          sortDirs={sortDirs}
+          setSortDirs={setSortDirs}
           zoomScale={zoomScale}
           setZoomScale={setZoomScale}
           onZoomIn={zoomIn}

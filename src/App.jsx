@@ -181,6 +181,14 @@ export default function App() {
   const [cacheMessage, setCacheMessage] = useState('');
 
     const [sortMethod, setSortMethod] = useState(savedConfig?.sortMethod || 'random');
+  // 图集排序方向（name/date 各自记忆；默认沿用旧版行为：名称 A→Z、时间最新在前）
+  const [sortDirs, setSortDirs] = useState(() => {
+    const saved = savedConfig?.sortDirs;
+    return {
+      name: saved?.name === 'desc' ? 'desc' : 'asc',
+      date: saved?.date === 'asc' ? 'asc' : 'desc',
+    };
+  });
   const [randomTrigger, setRandomTrigger] = useState(0);
   
   // Viewport detection
@@ -406,9 +414,10 @@ export default function App() {
   const sortCollectionItems = useCallback((items) => {
     const arr = [...items];
     if (sortMethod === 'name') {
-      arr.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+      const dir = sortDirs.name === 'desc' ? -1 : 1;
+      arr.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN') * dir);
     } else if (sortMethod === 'date') {
-      arr.sort((a, b) => b.mtime - a.mtime);
+      arr.sort((a, b) => (sortDirs.date === 'asc' ? a.mtime - b.mtime : b.mtime - a.mtime));
     } else if (sortMethod === 'random') {
       let currentIndex = arr.length, randomIndex;
       while (currentIndex !== 0) {
@@ -418,7 +427,7 @@ export default function App() {
       }
     }
     return arr;
-  }, [sortMethod]);
+  }, [sortMethod, sortDirs]);
 
   // 1. Process, sort and map collections
   const collections = useMemo(() => {
@@ -530,6 +539,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountFilter]);
 
+  // 排序方式/方向切换：立即按新顺序重铺全部窗口（否则只影响后续轮换队列，
+  // 点「倒序」时可见布局毫无变化，功能等于没生效）；固定窗口同样保持其账号池
+  useEffect(() => {
+    setDirResetKey(k => k + 1);
+    setDisplayedCollections(prev => withPinnedTiles(collections.slice(0, tileCount || collections.length), prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortMethod, sortDirs]);
+
   // 点击账号名（面板）：多选切换（已勾选则取消，未勾选则加入），作用于全局范围
   const handleSelectAccount = useCallback((username) => {
     if (!username) return;
@@ -621,6 +638,7 @@ export default function App() {
       globalTransitionEffect,
       isSyncMode,
       sortMethod,
+      sortDirs,
       isAutoTiling,
       zoomScale,
       videoSpeed,
@@ -636,7 +654,7 @@ export default function App() {
     } catch (err) {
       console.warn('Failed to save config:', err);
     }
-  }, [tileCount, globalSpeed, globalIsPlaying, globalTransitionEffect, isSyncMode, sortMethod, isAutoTiling, zoomScale, videoSpeed, imageSort, recentPostDays, recentDlDays, accountFilter, personFilter, pinnedAccounts]);
+  }, [tileCount, globalSpeed, globalIsPlaying, globalTransitionEffect, isSyncMode, sortMethod, sortDirs, isAutoTiling, zoomScale, videoSpeed, imageSort, recentPostDays, recentDlDays, accountFilter, personFilter, pinnedAccounts]);
 
   // 范围/人像过滤变化时重新拉取图集列表
   useEffect(() => {
@@ -1259,6 +1277,8 @@ export default function App() {
           setIsSyncMode={setIsSyncMode}
           handleAspectRatioChange={handleAspectRatioChange}
           sortMethod={sortMethod}
+          sortDirs={sortDirs}
+          setSortDirs={setSortDirs}
           isLoading={isLoading}
           fetchError={fetchError}
           scanDirectory={scanDirectory}
@@ -1351,6 +1371,8 @@ export default function App() {
       setIsSyncMode={setIsSyncMode}
       handleAspectRatioChange={handleAspectRatioChange}
       sortMethod={sortMethod}
+      sortDirs={sortDirs}
+      setSortDirs={setSortDirs}
       isLoading={isLoading}
       fetchError={fetchError}
       scanDirectory={scanDirectory}

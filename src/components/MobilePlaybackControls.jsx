@@ -33,6 +33,8 @@ export default function MobilePlaybackControls({
   shuffleAllTiles,
   setGlobalTransitionEffect,
   setSortMethod,
+  sortDirs,
+  setSortDirs,
   zoomScale,
   setZoomScale,
   zoomIn,
@@ -161,6 +163,8 @@ export default function MobilePlaybackControls({
         setGlobalSpeed={setGlobalSpeed}
         sortMethod={sortMethod}
         setSortMethod={setSortMethod}
+        sortDirs={sortDirs}
+        setSortDirs={setSortDirs}
         shuffleAllTiles={shuffleAllTiles}
         zoomScale={zoomScale}
         setZoomScale={setZoomScale}

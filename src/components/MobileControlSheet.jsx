@@ -18,6 +18,8 @@ export default function MobileControlSheet({
   setGlobalSpeed,
   sortMethod,
   setSortMethod,
+  sortDirs,
+  setSortDirs,
   shuffleAllTiles,
   zoomScale,
   setZoomScale,
@@ -349,6 +351,22 @@ export default function MobileControlSheet({
                     );
                   })}
                 </div>
+                {sortMethod !== 'random' && (
+                  <div className="mobile-capsule-group" style={{ marginTop: 8 }}>
+                    {[
+                      { id: 'asc', label: sortMethod === 'name' ? '正序 (A→Z)' : '正序 (最早在前)' },
+                      { id: 'desc', label: sortMethod === 'name' ? '倒序 (Z→A)' : '倒序 (最新在前)' }
+                    ].map(dir => (
+                      <button
+                        key={dir.id}
+                        className={`mobile-capsule-btn ${sortDirs?.[sortMethod] === dir.id ? 'active' : ''}`}
+                        onClick={() => setSortDirs(prev => ({ ...prev, [sortMethod]: dir.id }))}
+                      >
+                        {dir.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Internal Image Sort */}

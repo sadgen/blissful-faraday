@@ -110,6 +110,8 @@ export default function MobileLayout(props) {
   globalTransitionEffect,
   handleAspectRatioChange,
   sortMethod,
+  sortDirs,
+  setSortDirs,
   isLoading,
   fetchError,
   scanDirectory,
@@ -384,7 +386,6 @@ export default function MobileLayout(props) {
       </main>
 
       {!libraryOpen && <MobilePlaybackControls {...props} />}
-
     </div>
   );
 }
