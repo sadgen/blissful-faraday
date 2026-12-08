@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a78bfa' stroke-width='2'%3E%3Cpath d='M15 8h.01M21 20H3V4h18v16zM3 16l5-5 6 6 3-3 4 4'/%3E%3C/svg%3E" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- PWA：Edge/Chrome「安装」时按独立窗口（无地址栏）打开 -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="theme-color" content="#030508" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Blissful" />
     <title>Blissful Faraday - 极简高动态平铺图片集播放系统</title>
     <meta name="description" content="Blissful Faraday: 一款设计精美、高画质多窗口平铺的本地图片集自动播放系统。支持动态网格调节、全局与局部的播放速度控制、以及本地文件夹智能读取。" />
     <!-- 本页面禁止下载类扩展（迅雷等）注入悬浮球/悬浮条：CSS 兜底 + MutationObserver 即时移除。

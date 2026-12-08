@@ -41,6 +41,7 @@ const MIME_TYPES = {
   '.js':   'application/javascript; charset=utf-8',
   '.css':  'text/css; charset=utf-8',
   '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png':  'image/png',
   '.jpg':  'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -86,7 +87,8 @@ function serveStatic(req, res) {
     // html 必须每次回源校验，否则浏览器启发式缓存会拿到旧 hash 的 JS bundle；
     // /assets/ 下的产物带内容 hash，可放心长缓存
     const headers = { 'Content-Type': mime };
-    if (ext === '.html') {
+    // html / manifest / sw 必须回源校验，否则装了 PWA 的浏览器会长时间拿旧配置
+    if (ext === '.html' || ext === '.webmanifest' || urlPath === '/sw.js') {
       headers['Cache-Control'] = 'no-cache';
     } else if (urlPath.startsWith('/assets/')) {
       headers['Cache-Control'] = 'public, max-age=31536000, immutable';

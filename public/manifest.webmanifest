@@ -1,0 +1,27 @@
+{
+  "name": "Blissful Faraday - 平铺图片集播放",
+  "short_name": "Blissful",
+  "description": "设计精美、高画质多窗口平铺的本地图片集自动播放系统。",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#030508",
+  "theme_color": "#030508",
+  "lang": "zh-CN",
+  "categories": ["photo", "entertainment"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

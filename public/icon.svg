@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Blissful Faraday">
+  <rect width="512" height="512" fill="#030508"/>
+  <g transform="translate(128 128) scale(10.6667)" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M15 8h.01M21 20H3V4h18v16zM3 16l5-5 6 6 3-3 4 4"/>
+  </g>
+</svg>
