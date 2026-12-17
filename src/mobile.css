@@ -368,6 +368,12 @@
 .mobile-pill-btn {
   width: 40px;
   height: 40px;
+  /* 固定正方形 + 不参与 flex 收缩：否则底部控制条里的按钮会被压成左右扁的椭圆 */
+  flex: 0 0 40px;
+  min-width: 40px;
+  min-height: 40px;
+  aspect-ratio: 1;
+  box-sizing: border-box;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.04);
@@ -392,6 +398,10 @@
   box-shadow: var(--accent-glow);
   width: 44px;
   height: 44px;
+  flex: 0 0 44px;
+  min-width: 44px;
+  min-height: 44px;
+  aspect-ratio: 1;
 }
 
 .mobile-pill-btn.play-pause:active {
@@ -757,6 +767,11 @@
 .mobile-edge-zoom-btn {
   width: 32px;
   height: 32px;
+  flex: 0 0 32px;
+  min-width: 32px;
+  min-height: 32px;
+  aspect-ratio: 1;
+  box-sizing: border-box;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.05);
   background: rgba(255, 255, 255, 0.04);

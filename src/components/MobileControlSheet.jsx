@@ -248,6 +248,46 @@ export default function MobileControlSheet({
                 </div>
               </div>
 
+              {/* SECTION A2: Global tile zoom (右侧边缘也有快捷竖向滑杆) */}
+              <div className="mobile-sheet-section">
+                <div className="mobile-sheet-section-title">
+                  <ZoomIn size={14} /> 图集显示大小（窗口全局缩放）
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 0' }}>
+                  <button
+                    type="button"
+                    className="mobile-capsule-btn"
+                    style={{ flex: '0 0 44px', width: 44, height: 44, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: 0 }}
+                    onClick={zoomOut}
+                    aria-label="缩小图集"
+                  >
+                    <ZoomOut size={18} />
+                  </button>
+                  <input
+                    type="range"
+                    className="mobile-range-slider"
+                    min="0.3"
+                    max="1.5"
+                    step="0.05"
+                    value={zoomScale}
+                    onChange={(e) => setZoomScale(parseFloat(e.target.value))}
+                  />
+                  <button
+                    type="button"
+                    className="mobile-capsule-btn"
+                    style={{ flex: '0 0 44px', width: 44, height: 44, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: 0 }}
+                    onClick={zoomIn}
+                    aria-label="放大图集"
+                  >
+                    <ZoomIn size={18} />
+                  </button>
+                  <span className="mobile-range-value">{Math.round(zoomScale * 100)}%</span>
+                </div>
+                <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                  也可直接在屏幕右边缘滑动呼出竖向缩放滑杆
+                </div>
+              </div>
+
               {/* SECTION B: Playback speed */}
               <div className="mobile-sheet-section">
                 <div className="mobile-sheet-section-title">
