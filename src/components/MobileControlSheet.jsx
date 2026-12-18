@@ -343,7 +343,7 @@ export default function MobileControlSheet({
                 >
                   <LayoutGrid size={16} /> 打开平铺检视
                 </button>
-                <div className="mobile-sheet-hint">平铺查看当前范围内的全部图片，支持快速缩放与人像纠偏</div>
+                <div className="mobile-sheet-hint">平铺查看 Instagram 库的全部图片（不含扫描目录里的其它图集），支持快速缩放与人像纠偏</div>
               </div>
             </div>
           )}
@@ -472,7 +472,7 @@ export default function MobileControlSheet({
                   </div>
                 </div>
                 <div className="mobile-sheet-hint">
-                  发布按帖子时间，下载按落盘时间；开启发布范围后，没有发布时间的普通图集会隐藏。人像筛选基于本地 AI 识别结果
+                  发布按帖子时间，下载按落盘时间；开启发布范围后，没有发布时间的普通图集会隐藏。人像筛选只对 Instagram 图集生效，其它图集默认全部按人像计
                 </div>
               </Card>
 
