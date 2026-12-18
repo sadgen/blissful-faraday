@@ -70,6 +70,9 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
   const isLongPressTriggeredRef = useRef(false);
 
   const [showOverlay, setShowOverlay] = useState(false);
+  // 视频首帧是否就绪：未就绪时用首帧缩略图 + 渐变兜底盖住 <video>，
+  // 安卓 WebView 首帧解码可能要好几秒，否则整屏黑底 + 浏览器播放图标
+  const [videoReady, setVideoReady] = useState(false);
   const libraryTouch = useRef(null);
   const resumeFrameRef = useRef(resumeFrame);
   const overlayTimerRef = useRef(null);
@@ -919,11 +922,18 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
     return `/api/image?collection=${encodeURIComponent(imagesColl || currentCollName)}&name=${encodeURIComponent(imgName)}`;
   };
 
+  // 视频第一帧解码前给 <video> 一张首帧缩略图作 poster：安卓 WebView 上视频首帧可能
+  // 要 1~5 秒，没有 poster 时整个窗口是黑的 + 浏览器自带播放图标（用户已反馈）。
+  // 网页版/桌面瓦片同样适用，缩略图由服务端 ffmpeg 生成并缓存在 .thumbnails/。
+  const getVideoPoster = (imgName) =>
+    `/api/media/thumbnail?collection=${encodeURIComponent(imagesColl || currentCollName)}&name=${encodeURIComponent(imgName)}`;
+
   useImperativeHandle(ref, () => ({
     previousSlide: () => advanceSlideRef.current?.(-1),
     nextSlide: () => advanceSlideRef.current?.(1),
   }), []);
   useEffect(() => {
+    setVideoReady(false);
     if (!isLoadingImages && imagesColl === currentCollName && images[activeIdx]) {
       onFrameChange?.({ coll: imagesColl, name: images[activeIdx], firstName: images[0], videoTime: 0 });
     }
@@ -1414,31 +1424,44 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
                 >
                   {isVideo ? (
                     isActive ? (
-                      <video
-                        ref={bindVideo}
-                        src={getImageUrl(imgName)}
-                        muted
-                        autoPlay={globalIsPlaying && localIsPlaying && !sessionExhausted}
-                        playsInline
-                        loop={fixedCollection && images.length === 1}
-                        onTimeUpdate={e => onFrameChange?.({ coll: imagesColl, name: imgName, firstName: images[0], videoTime: e.target.currentTime })}
-                        preload="auto"
-                        onEnded={() => { if (globalIsPlaying && localIsPlaying && !sessionExhausted) advanceSlide(1); }}
-                        onLoadedMetadata={(e) => {
-                          if (resumeFrame?.name === imgName && resumeFrame.videoTime > 0) e.target.currentTime = Math.min(resumeFrame.videoTime, e.target.duration || resumeFrame.videoTime);
-                          onViewed?.(currentCollName);
-                          e.target.playbackRate = videoSpeed;
-                          if (globalIsPlaying && localIsPlaying && !sessionExhausted) e.target.play().catch(() => {});
-                        }}
-                        onCanPlay={(e) => {
-                          if (globalIsPlaying && localIsPlaying && !sessionExhausted) e.target.play().catch(() => {});
-                        }}
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'contain'
-                        }}
-                      />
+                      <>
+                        <video
+                          ref={bindVideo}
+                          src={getImageUrl(imgName)}
+                          poster={getVideoPoster(imgName)}
+                          muted
+                          autoPlay={globalIsPlaying && localIsPlaying && !sessionExhausted}
+                          playsInline
+                          loop={fixedCollection && images.length === 1}
+                          onTimeUpdate={e => onFrameChange?.({ coll: imagesColl, name: imgName, firstName: images[0], videoTime: e.target.currentTime })}
+                          preload="auto"
+                          onLoadedData={() => setVideoReady(true)}
+                          onEnded={() => { if (globalIsPlaying && localIsPlaying && !sessionExhausted) advanceSlide(1); }}
+                          onLoadedMetadata={(e) => {
+                            if (resumeFrame?.name === imgName && resumeFrame.videoTime > 0) e.target.currentTime = Math.min(resumeFrame.videoTime, e.target.duration || resumeFrame.videoTime);
+                            onViewed?.(currentCollName);
+                            e.target.playbackRate = videoSpeed;
+                            if (globalIsPlaying && localIsPlaying && !sessionExhausted) e.target.play().catch(() => {});
+                          }}
+                          onCanPlay={(e) => {
+                            if (globalIsPlaying && localIsPlaying && !sessionExhausted) e.target.play().catch(() => {});
+                          }}
+                          style={{
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'contain'
+                          }}
+                        />
+                        {/* 首帧就绪前盖住视频的黑色占位：渐变立即可见，缩略图加载后覆盖渐变 */}
+                        {!videoReady && (
+                          <div
+                            className="mobile-video-poster"
+                            style={{
+                              backgroundImage: `url("${getVideoPoster(imgName)}"), linear-gradient(135deg, #241539 0%, #0e2038 100%)`,
+                            }}
+                          />
+                        )}
+                      </>
                     ) : null
                   ) : (
                     <>

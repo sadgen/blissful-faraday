@@ -341,6 +341,10 @@ const SlideshowTile = forwardRef(function SlideshowTile({
   const getImageUrl = (imgName) =>
     `/api/image?collection=${encodeURIComponent(imagesColl || currentCollName)}&name=${encodeURIComponent(imgName)}`;
 
+  // 视频首帧解码前显示服务端缓存的首帧缩略图，避免黑屏（安卓 WebView 尤其明显）
+  const getVideoPoster = (imgName) =>
+    `/api/media/thumbnail?collection=${encodeURIComponent(imagesColl || currentCollName)}&name=${encodeURIComponent(imgName)}`;
+
   // 当前媒体的帖子信息（IG 账号图集才有）：第 x/y 帖 + caption
   const activePostInfo = postIndex && images[activeIdx] ? postIndex.get(images[activeIdx]) : null;
 
@@ -548,6 +552,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                     <video
                       ref={bindVideo}
                       src={getImageUrl(imgName)}
+                      poster={getVideoPoster(imgName)}
                       muted
                       autoPlay={mediaPlaying}
                       loop={fixedCollection && images.length === 1}

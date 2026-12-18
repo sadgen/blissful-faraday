@@ -320,6 +320,19 @@
   overflow: hidden;
 }
 
+/* 视频首帧解码前的占位层：盖住 <video> 的黑底和浏览器播放图标。
+   inline backgroundImage 里第一层是服务端首帧缩略图（可能要几秒生成），
+   第二层渐变立即可见——即使缩略图还没加载也不会黑屏。 */
+.mobile-video-poster {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+}
+
 .mobile-card-blur-bg {
   position: absolute;
   top: 0;
