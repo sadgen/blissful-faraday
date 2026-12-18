@@ -16,8 +16,6 @@ export default function MediaGridView({
   const [tileSize, setTileSize] = useState(110); // 网格单元宽度 px (支持 60 ~ 280)
   const [togglingMap, setTogglingMap] = useState(new Set()); // 正在翻转的文件 key
   const [hoveredKey, setHoveredKey] = useState(null); // 鼠标当前悬停预览的视频 key（单例播放）
-  // 所列图集是否做人像识别：非 Instagram 图集不识别、整集默认人像，不提供翻转
-  const [personDetected, setPersonDetected] = useState(true);
 
   const offsetRef = useRef(0);
   const loadingRef = useRef(false);
@@ -50,7 +48,6 @@ export default function MediaGridView({
       const res = await fetch(`/api/media/flat-list?${qs}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      setPersonDetected(data.personDetected !== false);
 
       const newItems = Array.isArray(data.items) ? data.items : [];
       setTotal(data.total || 0);
@@ -102,7 +99,6 @@ export default function MediaGridView({
   // 一键快速翻转人像状态
   const handleTogglePerson = async (item, e) => {
     e.stopPropagation();
-    if (!personDetected) return;
     const key = `${item.collection}:${item.name}`;
     if (togglingMap.has(key)) return;
 
@@ -165,7 +161,7 @@ export default function MediaGridView({
         {/* 左侧：标题与状态摘要 */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{ fontSize: '0.95rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 6, color: '#fff' }}>
-            <span>🖼️ 图片平铺检视</span>
+            <span>🖼️ Instagram 图片平铺检视</span>
             <span style={{ fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--text-muted)' }}>
               （共 {total} 项 · 已载入 {items.length}）
             </span>
@@ -323,11 +319,11 @@ export default function MediaGridView({
                   border: isP
                     ? '1px solid rgba(168, 85, 247, 0.45)'
                     : (isNP ? '2px solid #ef4444' : '1px solid rgba(255, 255, 255, 0.12)'),
-                  cursor: personDetected ? 'pointer' : 'default',
+                  cursor: 'pointer',
                   boxSizing: 'border-box',
                 }}
                 onClick={(e) => handleTogglePerson(item, e)}
-                title={`@${item.collection} / ${item.name}\n当前状态: ${isP ? '人像' : (isNP ? '非人像' : '未识别')}${item.manual ? '（手动纠偏）' : ''} (置信度: ${item.s ?? '—'})\n${item.isVideo ? '鼠标悬停可静音预览视频\n' : ''}${personDetected ? '点击一键翻转人像/非人像' : '（该图集不做人像识别，默认全部为人像）'}`}
+                title={`@${item.account || item.collection} / ${item.name}\n当前状态: ${isP ? '人像' : (isNP ? '非人像' : '未识别')}${item.manual ? '（手动纠偏）' : ''} (置信度: ${item.s ?? '—'})\n${item.isVideo ? '鼠标悬停可静音预览视频\n' : ''}点击一键翻转人像/非人像`}
               >
                 {/* 媒体内容：100% 原始色彩全开，无任何滤镜或透明度遮罩 */}
                 {item.isVideo && isHovered ? (
@@ -423,7 +419,7 @@ export default function MediaGridView({
                       color: 'rgba(255,255,255,0.7)',
                     }}
                   >
-                    @{item.collection}
+                    @{item.account || item.collection}
                   </div>
                 )}
               </div>
@@ -436,7 +432,7 @@ export default function MediaGridView({
           {loading ? (
             <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <RefreshCw size={14} className="opencode-spin" />
-              正在加载更多图片...
+              正在加载 Instagram 图片...
             </span>
           ) : hasMore ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

@@ -394,7 +394,7 @@ export default function ControlHUD({
           <button
             className="glass-button"
             onClick={onOpenGridView}
-            title="进入图片平铺检视工作台（自适应缩放、肉眼定位与快速纠偏）"
+            title="进入 Instagram 图片平铺检视工作台（自适应缩放、肉眼定位与快速纠偏；仅覆盖 Instagram 库）"
             style={{
               padding: '4px 9px',
               background: 'rgba(168, 85, 247, 0.18)',

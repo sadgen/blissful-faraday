@@ -14,7 +14,7 @@ import fs from 'fs';
 import path from 'path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'url';
-import { createApiHandler, getActiveDir, getInstagramDir } from './api-handler.js';
+import { createApiHandler, getActiveDir, getInstagramDir, warmFlatListCache } from './api-handler.js';
 import * as personDetector from './person-detector.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -134,6 +134,8 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`[Blissful Faraday] Scan directory: ${getActiveDir()}`);
   console.log(`[Person] 人像识别范围: ${getInstagramDir()}（仅 Instagram 库；扫描目录下的其它图集默认人像，不识别）`);
   personDetector.start(getInstagramDir());
+  // 存量补齐（启动 10 秒后触发）跑完后预热平铺检视缓存，首次打开不必等全库扫描
+  setTimeout(() => { warmFlatListCache().catch(() => {}); }, 60000);
 });
 
 // ─── Graceful shutdown ───────────────────────────────────────────────────

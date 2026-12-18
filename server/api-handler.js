@@ -623,6 +623,59 @@ function getAccountMediaCached(accountDir, accountName) {
   return files;
 }
 
+// 账号的「文件 → 帖子 ID」索引缓存（平铺检视用；按 .posts.json 的 mtime 自校验）
+const igPostIndexCache = new Map(); // accountName -> { mtimeMs, postOf: Map(file -> postId) }
+
+function getPostIndexCached(accountDir, accountName) {
+  const manifestPath = path.join(accountDir, '.posts.json');
+  let mtimeMs = 0;
+  try { mtimeMs = fs.statSync(manifestPath).mtimeMs; } catch { return new Map(); }
+  const cached = igPostIndexCache.get(accountName);
+  if (cached && cached.mtimeMs === mtimeMs) return cached.postOf;
+  const postOf = new Map();
+  try {
+    const d = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (d && d.posts && typeof d.posts === 'object' && !Array.isArray(d.posts)) {
+      for (const [postId, post] of Object.entries(d.posts)) {
+        if (!post || !Array.isArray(post.media)) continue;
+        for (const f of post.media) {
+          if (typeof f === 'string' && !postOf.has(f)) postOf.set(f, postId);
+        }
+      }
+    }
+  } catch {}
+  igPostIndexCache.set(accountName, { mtimeMs, postOf });
+  return postOf;
+}
+
+// 平铺检视的数据源固定为 Instagram 库（不读画廊扫描目录）：逐账号收集媒体文件与元数据，
+// 每扫完若干账号让出事件循环——纯同步 IO 不让出会把画廊服务卡住。
+// onlyAccounts 为 null 时覆盖全部账号；路径只由磁盘上的目录名拼出，不接受请求里的路径。
+async function collectInstagramMedia(onlyAccounts, visit) {
+  let names = [];
+  try {
+    names = fs.readdirSync(INSTAGRAM_SCRAPE_DIR, { withFileTypes: true })
+      .filter(d => d.isDirectory() && !d.name.startsWith('.'))
+      .map(d => d.name);
+  } catch { return; }
+  let scanned = 0;
+  for (const accountName of names) {
+    if (onlyAccounts && !onlyAccounts.has(accountName)) continue;
+    const accountDir = path.join(INSTAGRAM_SCRAPE_DIR, accountName);
+    const files = getAccountMediaCached(accountDir, accountName);
+    const meta = personDetector.loadMetaFor(accountDir);
+    const postOf = getPostIndexCached(accountDir, accountName);
+    for (const fileObj of files) visit({ accountName, file: fileObj, meta, postOf });
+    if (++scanned % 25 === 0) await new Promise(resolve => setImmediate(resolve));
+  }
+}
+
+// 启动后后台预热（与请求共用缓存），首次打开平铺检视不必等全库扫描
+export function warmFlatListCache() {
+  return collectInstagramMedia(null, () => {})
+    .then(() => console.log('[Flat] 平铺检视缓存预热完成'));
+}
+
 // ─── /api/collections 的 IG 帖子级展开（原前端 expandInstagramPosts 迁入）──
 // 原实现首屏对每个 IG 账号发 posts+images 两个请求（数百账号 ≈ 850 个请求，
 // 过反代时逐请求叠加 RTT 首屏极慢），现合并为 /api/collections?expand=ig 一个
@@ -1111,97 +1164,62 @@ export function createApiHandler() {
     }
 
     // ── GET /api/media/flat ──────────────────────────────────────────────
-    // 平铺单张图片/视频查询（跨图集拉平，支持按账号、人像、时间过滤与排序，用于网格全览视图）
+    // 平铺单张图片/视频查询（只覆盖 Instagram 库；支持按账号、人像、时间过滤与排序）
     if (url.pathname === '/api/media/flat' && req.method === 'GET') {
-      try {
-        const accountsParam = (url.searchParams.get('accounts') || '').trim();
-        const personParam = url.searchParams.get('person'); // '1' | '0' | '-' | null
-        const recentDlDays = parseInt(url.searchParams.get('recentDlDays') || '0', 10);
-        const sortParam = url.searchParams.get('sort') || 'mtime_desc'; // 'mtime_desc' | 'mtime_asc' | 'name_asc' | 'name_desc'
+      (async () => {
+        try {
+          const accountsParam = (url.searchParams.get('accounts') || '').trim();
+          const personParam = url.searchParams.get('person'); // '1' | '0' | '-' | null
+          const recentDlDays = parseInt(url.searchParams.get('recentDlDays') || '0', 10);
+          const sortParam = url.searchParams.get('sort') || 'mtime_desc'; // 'mtime_desc' | 'mtime_asc' | 'name_asc' | 'name_desc'
 
-        const exts = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.mp4', '.webm']);
-        const vidExts = new Set(['.mp4', '.webm']);
+          const wanted = accountsParam
+            ? new Set(accountsParam.split(',').map(s => s.trim()).filter(Boolean))
+            : null;
 
-        let targetDirs = [];
-        if (accountsParam) {
-          const names = accountsParam.split(',').map(s => s.trim()).filter(Boolean);
-          for (const name of names) {
-            if (isSafeAccountName(name)) {
-              const full = path.resolve(path.join(activeResourcesDir, name));
-              if (isPathWithin(full, path.resolve(activeResourcesDir)) && fs.existsSync(full)) {
-                targetDirs.push({ name, dir: full });
-              }
-            }
-          }
-        } else {
-          // 扫描 activeResourcesDir 下所有子目录
-          const entries = fs.readdirSync(activeResourcesDir, { withFileTypes: true });
-          for (const ent of entries) {
-            if (!ent.name.startsWith('.') && ent.isDirectory()) {
-              targetDirs.push({ name: ent.name, dir: path.join(activeResourcesDir, ent.name) });
-            }
-          }
-        }
+          // 收集媒体并提取元数据
+          const items = [];
+          const now = Date.now();
+          const dlCutoff = recentDlDays > 0 ? now - recentDlDays * 86400000 : null;
 
-        // 收集媒体并提取元数据
-        let items = [];
-        const now = Date.now();
-        const dlCutoff = recentDlDays > 0 ? now - recentDlDays * 86400000 : null;
-
-        for (const target of targetDirs) {
-          let files = [];
-          try {
-            files = fs.readdirSync(target.dir);
-          } catch { continue; }
-          // 非 Instagram 图集不做人像识别：整集按人像处理（不读 meta）
-          const meta = isInstagramDir(target.dir) ? (personDetector.loadMetaFor(target.dir) || {}) : null;
-          for (const f of files) {
-            if (f.startsWith('.')) continue;
-            const ext = path.extname(f).toLowerCase();
-            if (!exts.has(ext)) continue;
-
-            // 人像三态过滤
-            const m = meta ? meta[f] : null;
-            const p = meta ? (m ? m.p : -1) : 1;
-            if (personParam === '1' && p !== 1) continue;
-            if (personParam === '0' && p !== 0) continue;
-
-            let mtime = 0;
-            try {
-              mtime = fs.statSync(path.join(target.dir, f)).mtimeMs;
-            } catch { mtime = 0; }
-
-            if (dlCutoff !== null && mtime < dlCutoff) continue;
+          await collectInstagramMedia(wanted, ({ accountName, file, meta, postOf }) => {
+            const f = file.name;
+            const m = meta[f];
+            const p = m ? m.p : -1;
+            if (personParam === '1' && p !== 1) return;
+            if (personParam === '0' && p !== 0) return;
+            if (dlCutoff !== null && file.mtime < dlCutoff) return;
 
             items.push({
-              c: target.name,
+              c: `${accountName}::${postOf.get(f) || '__unsorted'}`,
+              a: accountName,
               n: f,
-              t: Math.round(mtime),
+              t: Math.round(file.mtime),
               p,
               s: m ? m.s : 0,
               m: !!(m && m.manual),
-              v: vidExts.has(ext),
+              v: file.isVideo,
             });
+          });
+
+          // 排序
+          if (sortParam === 'mtime_desc') {
+            items.sort((a, b) => b.t - a.t);
+          } else if (sortParam === 'mtime_asc') {
+            items.sort((a, b) => a.t - b.t);
+          } else if (sortParam === 'name_asc') {
+            items.sort((a, b) => a.n.localeCompare(b.n, 'zh-CN'));
+          } else if (sortParam === 'name_desc') {
+            items.sort((a, b) => b.n.localeCompare(a.n, 'zh-CN'));
           }
-        }
 
-        // 排序
-        if (sortParam === 'mtime_desc') {
-          items.sort((a, b) => b.t - a.t);
-        } else if (sortParam === 'mtime_asc') {
-          items.sort((a, b) => a.t - b.t);
-        } else if (sortParam === 'name_asc') {
-          items.sort((a, b) => a.n.localeCompare(b.n, 'zh-CN'));
-        } else if (sortParam === 'name_desc') {
-          items.sort((a, b) => b.n.localeCompare(a.n, 'zh-CN'));
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ total: items.length, items }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: err.message }));
         }
-
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ total: items.length, items }));
-      } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
-      }
+      })();
       return;
     }
 
@@ -2330,90 +2348,66 @@ export function createApiHandler() {
     }
 
     // ── GET /api/media/flat-list ─────────────────────────────────────────
-    // 平铺图片检视专用的单文件级扁平列表（支持按账号、人像状态、时间排序与分页，带账号级 mtime 内存缓存）
+    // 平铺图片检视专用的单文件级扁平列表（只覆盖 Instagram 库；支持按账号、人像状态、时间排序与分页，带账号级 mtime 内存缓存）
     if (url.pathname === '/api/media/flat-list' && req.method === 'GET') {
-      try {
-        const accountsParam = (url.searchParams.get('accounts') || '').trim();
-        const personParam = (url.searchParams.get('person') || '-').trim();
-        const sortParam = (url.searchParams.get('sort') || 'mtime_desc').trim();
-        const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10));
-        const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get('limit') || '60', 10)));
+      (async () => {
+        try {
+          const accountsParam = (url.searchParams.get('accounts') || '').trim();
+          const personParam = (url.searchParams.get('person') || '-').trim();
+          const sortParam = (url.searchParams.get('sort') || 'mtime_desc').trim();
+          const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10));
+          const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get('limit') || '60', 10)));
 
-        const rootDir = activeResourcesDir;
+          const wanted = accountsParam
+            ? new Set(accountsParam.split(',').map(s => s.trim()).filter(Boolean))
+            : null;
 
-        // 确定要扫描的目录集合（账号目录）
-        let targetDirs = [];
-        if (accountsParam) {
-          const accs = accountsParam.split(',').map(s => s.trim()).filter(Boolean);
-          for (const a of accs) {
-            if (isSafeAccountName(a)) {
-              const d = path.join(rootDir, a);
-              if (fs.existsSync(d)) targetDirs.push({ name: a, path: d });
-            }
-          }
-        } else {
-          // 全部目录
-          try {
-            const list = fs.readdirSync(rootDir, { withFileTypes: true });
-            for (const item of list) {
-              if (item.isDirectory() && !item.name.startsWith('.')) {
-                targetDirs.push({ name: item.name, path: path.join(rootDir, item.name) });
-              }
-            }
-          } catch {}
-        }
-
-        const allItems = [];
-        for (const target of targetDirs) {
-          const files = getAccountMediaCached(target.path, target.name);
-          // 非 Instagram 图集不做人像识别：整集按人像处理（不读 meta）
-          const meta = isInstagramDir(target.path) ? personDetector.loadMetaFor(target.path) : null;
-
-          for (const fileObj of files) {
-            const f = fileObj.name;
-            const m = meta ? meta[f] : { p: 1 };
+          const allItems = [];
+          await collectInstagramMedia(wanted, ({ accountName, file, meta, postOf }) => {
+            const f = file.name;
+            const m = meta[f];
             const p = m ? m.p : null; // 1: 人像, 0: 非人像, null: 未识别
             const s = m ? m.s : null;
             const manual = m ? !!m.manual : false;
 
             // 人像三态过滤
-            if (personParam === '1' && p !== 1) continue;
-            if (personParam === '0' && p !== 0) continue;
+            if (personParam === '1' && p !== 1) return;
+            if (personParam === '0' && p !== 0) return;
 
+            // 复合图集名：取图/缩略图/人像翻转都按 user::postId 解析到 Instagram 库
             allItems.push({
-              collection: target.name,
+              collection: `${accountName}::${postOf.get(f) || '__unsorted'}`,
+              account: accountName,
               name: f,
-              mtime: fileObj.mtime,
+              mtime: file.mtime,
               p,
               s,
               manual,
-              isVideo: fileObj.isVideo,
+              isVideo: file.isVideo,
             });
+          });
+
+          // 排序
+          if (sortParam === 'mtime_asc') {
+            allItems.sort((a, b) => a.mtime - b.mtime || a.name.localeCompare(b.name));
+          } else if (sortParam === 'name') {
+            allItems.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+          } else {
+            // mtime_desc 默认
+            allItems.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
           }
+
+          const total = allItems.length;
+          const items = allItems.slice(offset, offset + limit);
+          const hasMore = offset + limit < total;
+
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ total, offset, limit, items, hasMore }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: err.message }));
         }
-
-        // 排序
-        if (sortParam === 'mtime_asc') {
-          allItems.sort((a, b) => a.mtime - b.mtime || a.name.localeCompare(b.name));
-        } else if (sortParam === 'name') {
-          allItems.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-        } else {
-          // mtime_desc 默认
-          allItems.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
-        }
-
-        const total = allItems.length;
-        const items = allItems.slice(offset, offset + limit);
-        const hasMore = offset + limit < total;
-
-        // 所选目录都不是 Instagram 库时不提供人像翻转（前端据此隐藏翻转入口）
-        const personDetected = targetDirs.length > 0 && targetDirs.every(t => isInstagramDir(t.path));
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ total, offset, limit, items, hasMore, personDetected }));
-      } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
-      }
+      })();
       return;
     }
 
