@@ -617,6 +617,13 @@
   scrollbar-color: rgba(139, 92, 246, 0.45) transparent;
 }
 
+/* 安卓壳（<html> 带 .bf-embedded-shell，见 utils/layoutMode.js）：左下角常驻「影视 / 画廊 / 锁 / 设置」
+   竖条，约占距底 30~138dp、宽 43dp。面板滚到底时让最后的内容能滚到竖条上方，
+   否则左下角那一块始终被盖着 */
+.bf-embedded-shell .mobile-sheet-content {
+  padding-bottom: 160px;
+}
+
 /* 页签栏：吸顶，滚到哪都能在 显示 / 图库 / 配置 之间切 */
 .mobile-sheet-tabs {
   position: sticky;
@@ -627,7 +634,8 @@
   gap: 4px;
   padding: 4px;
   margin-bottom: 2px;
-  background: rgba(24, 31, 48, 0.96);
+  /* 实色：内容会从它底下滚过，半透明会透出上一张卡片的文字 */
+  background: #181f30;
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 14px;
 }

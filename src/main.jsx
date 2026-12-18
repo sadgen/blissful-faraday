@@ -1,7 +1,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
+import { markEmbeddedShell } from './utils/layoutMode.js';
 import './index.css';
+
+markEmbeddedShell();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
