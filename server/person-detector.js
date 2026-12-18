@@ -5,6 +5,8 @@
 // - 结果写入账号目录 .media-meta.json：media: { 文件名: { p: 0|1, s: 分数, ts } }
 //   无记录 = 未识别；模型/运行时不可用时功能静默停用（只打日志，不影响画廊）
 // - 三态语义：p=1 人像 / p=0 非人像 / 无记录 未识别
+// - 识别范围：只有 Instagram 库（server 启动时传入）；扫描目录下的其它图集不识别，
+//   api-handler 按「默认人像」处理，不读这些目录的 .media-meta.json
 
 import fs from 'fs';
 import path from 'path';

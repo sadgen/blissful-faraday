@@ -55,16 +55,30 @@ const SlideshowTile = forwardRef(function SlideshowTile({
   const [collectionInfo, setCollectionInfo] = useState(null);
   // 当前图集的人像元数据（文件名 -> { p: 0|1, s, manual }）
   const [personMeta, setPersonMeta] = useState({});
+  // 当前图集是否做人像识别：非 Instagram 图集不识别，整集默认人像，不显示翻转按钮
+  const [personDetected, setPersonDetected] = useState(true);
   const [isTogglingPerson, setIsTogglingPerson] = useState(false);
 
   useEffect(() => {
     if (!currentCollName) {
       setCollectionInfo(null);
       setPersonMeta({});
+      setPersonDetected(true);
       return;
     }
-    if (fixedCollection && !inspectMetadata) return;
     let cancelled = false;
+    // 是否做人像识别对任何图集都要问一次（非 Instagram 图集只回一个标记，不读元数据）
+    fetch(`/api/person/meta?collection=${encodeURIComponent(currentCollName)}`)
+      .then(res => res.json())
+      .then(data => {
+        if (cancelled) return;
+        setPersonDetected(!(data && data.detected === false));
+        if (data && data.media) setPersonMeta(data.media);
+      })
+      .catch(() => {
+        if (!cancelled) { setPersonMeta({}); setPersonDetected(true); }
+      });
+    if (fixedCollection && !inspectMetadata) return () => { cancelled = true; };
     if (!fixedCollection) fetch(`/api/collection/info?collection=${encodeURIComponent(currentCollName)}`)
       .then(res => res.json())
       .then(data => {
@@ -72,14 +86,6 @@ const SlideshowTile = forwardRef(function SlideshowTile({
       })
       .catch(() => {
         if (!cancelled) setCollectionInfo(null);
-      });
-    fetch(`/api/person/meta?collection=${encodeURIComponent(currentCollName)}`)
-      .then(res => res.json())
-      .then(data => {
-        if (!cancelled && data && data.media) setPersonMeta(data.media);
-      })
-      .catch(() => {
-        if (!cancelled) setPersonMeta({});
       });
     return () => { cancelled = true; };
   }, [currentCollName, fixedCollection, inspectMetadata]);
@@ -214,7 +220,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
     if (images.length === 0 || activeIdx < 0 || activeIdx >= images.length) return;
     const currentMediaName = images[activeIdx];
     const currentColl = currentCollName;
-    if (!currentMediaName || !currentColl || isTogglingPerson) return;
+    if (!currentMediaName || !currentColl || isTogglingPerson || !personDetected) return;
     setIsTogglingPerson(true);
     try {
       const res = await fetch(`/api/person/toggle?collection=${encodeURIComponent(currentColl)}&name=${encodeURIComponent(currentMediaName)}`, {
@@ -671,8 +677,8 @@ const SlideshowTile = forwardRef(function SlideshowTile({
             <span style={{ opacity: 0.6, fontSize: '0.75rem', flexShrink: 0 }}>({activeIdx + 1}/{images.length})</span>
           </div>
           <div className="tile-controls-group">
-            {/* 人像状态切换（取代原删除按钮）：点击一键翻转人像/非人像，仅对该图生效 */}
-            {!isMaximized && images.length > 0 && (() => {
+            {/* 人像状态切换（取代原删除按钮）：点击一键翻转人像/非人像，仅对该图生效；非 Instagram 图集不识别，不显示 */}
+            {!isMaximized && images.length > 0 && personDetected && (() => {
               const curFile = images[activeIdx];
               const m = curFile ? personMeta[curFile] : null;
               const isP = m ? m.p === 1 : null;

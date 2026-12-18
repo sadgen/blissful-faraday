@@ -575,9 +575,18 @@ function splitCompositeCollection(name) {
   return [username, postId];
 }
 
+// 人像识别只覆盖 Instagram 库；扫描目录下的其它图集不做识别，接口层一律按人像处理
+function isInstagramDir(dir) {
+  const igRoot = path.resolve(INSTAGRAM_SCRAPE_DIR);
+  const resolved = path.resolve(dir);
+  return resolved !== igRoot && isPathWithin(resolved, igRoot);
+}
+
 // 人像三态过滤：person=1 只留识别为人像的；person=0 只留识别为非人像的；其它/未传不筛选
+// 非 Instagram 图集默认全部是人像：person=1 整集保留，person=0 整集为空
 function applyPersonFilter(collectionDir, list, personParam) {
   if (personParam !== '1' && personParam !== '0') return list;
+  if (!isInstagramDir(collectionDir)) return personParam === '1' ? list : [];
   const want = parseInt(personParam, 10);
   try {
     const meta = personDetector.loadMetaFor(collectionDir);
@@ -1144,15 +1153,16 @@ export function createApiHandler() {
           try {
             files = fs.readdirSync(target.dir);
           } catch { continue; }
-          const meta = personDetector.loadMetaFor(target.dir) || {};
+          // 非 Instagram 图集不做人像识别：整集按人像处理（不读 meta）
+          const meta = isInstagramDir(target.dir) ? (personDetector.loadMetaFor(target.dir) || {}) : null;
           for (const f of files) {
             if (f.startsWith('.')) continue;
             const ext = path.extname(f).toLowerCase();
             if (!exts.has(ext)) continue;
 
             // 人像三态过滤
-            const m = meta[f];
-            const p = m ? m.p : -1;
+            const m = meta ? meta[f] : null;
+            const p = meta ? (m ? m.p : -1) : 1;
             if (personParam === '1' && p !== 1) continue;
             if (personParam === '0' && p !== 0) continue;
 
@@ -2268,6 +2278,12 @@ export function createApiHandler() {
             res.end(JSON.stringify({ error: 'Access Denied' }));
             return;
           }
+          // 非 Instagram 图集不做人像识别（默认全部人像），没有可翻转的状态
+          if (!isInstagramDir(targetDir)) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: '该图集不做人像识别（默认全部为人像），无法翻转' }));
+            return;
+          }
         }
         const result = personDetector.togglePerson(targetDir, name);
         if (!result) {
@@ -2301,9 +2317,11 @@ export function createApiHandler() {
         } else {
           targetDir = path.resolve(path.join(activeResourcesDir, collection));
         }
-        const media = personDetector.loadMetaFor(targetDir);
+        // detected=false：非 Instagram 图集不做人像识别，整集默认人像（media 为空）
+        const detected = isInstagramDir(targetDir);
+        const media = detected ? personDetector.loadMetaFor(targetDir) : {};
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ collection, media }));
+        res.end(JSON.stringify({ collection, media, detected }));
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: err.message }));
@@ -2348,11 +2366,12 @@ export function createApiHandler() {
         const allItems = [];
         for (const target of targetDirs) {
           const files = getAccountMediaCached(target.path, target.name);
-          const meta = personDetector.loadMetaFor(target.path);
+          // 非 Instagram 图集不做人像识别：整集按人像处理（不读 meta）
+          const meta = isInstagramDir(target.path) ? personDetector.loadMetaFor(target.path) : null;
 
           for (const fileObj of files) {
             const f = fileObj.name;
-            const m = meta[f];
+            const m = meta ? meta[f] : { p: 1 };
             const p = m ? m.p : null; // 1: 人像, 0: 非人像, null: 未识别
             const s = m ? m.s : null;
             const manual = m ? !!m.manual : false;
@@ -2387,8 +2406,10 @@ export function createApiHandler() {
         const items = allItems.slice(offset, offset + limit);
         const hasMore = offset + limit < total;
 
+        // 所选目录都不是 Instagram 库时不提供人像翻转（前端据此隐藏翻转入口）
+        const personDetected = targetDirs.length > 0 && targetDirs.every(t => isInstagramDir(t.path));
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ total, offset, limit, items, hasMore }));
+        res.end(JSON.stringify({ total, offset, limit, items, hasMore, personDetected }));
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: err.message }));
@@ -2482,4 +2503,6 @@ export function createApiHandler() {
 // Export helpers so server/index.js can access them
 // Re-export the active directory as a getter so it stays live
 export function getActiveDir() { return activeResourcesDir; }
+// 人像识别的扫描范围：只有 Instagram 库（扫描目录下的其它图集默认人像，不识别）
+export function getInstagramDir() { return INSTAGRAM_SCRAPE_DIR; }
 export { clearPersistentCache, dirCollectionsCache, dirMtimeCache, dirImagesCache, dirImagesMtimeCache };
