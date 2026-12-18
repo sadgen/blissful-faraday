@@ -328,7 +328,7 @@ export function enqueue(dir, file, type) {
 export async function backfill(dir) {
   await init();
   if (!ready) return { ok: false, reason: 'not-ready' };
-  let enqueued = 0, total = 0;
+  let enqueued = 0, total = 0, scanned = 0;
   let accounts;
   try {
     accounts = fs.readdirSync(dir, { withFileTypes: true })
@@ -346,6 +346,8 @@ export async function backfill(dir) {
       enqueue(abs, f, VIDEO_EXTS.has(path.extname(f).toLowerCase()) ? 'video' : 'image');
       enqueued++;
     }
+    // 每扫完若干账号让出事件循环：存量补齐是纯同步 IO，不让出会把画廊服务卡住
+    if (++scanned % 25 === 0) await new Promise(resolve => setImmediate(resolve));
   }
   console.log(`[Person] 存量补齐开始：共 ${total} 个媒体文件，入队 ${enqueued} 个未识别`);
   logProgress();
