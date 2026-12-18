@@ -1032,6 +1032,11 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
       }
     : {};
 
+  // 本卡片是否贴着屏幕底边（最后一行）：贴底时卡片内的底部操作条要抬到
+  // 悬浮控制条之上；图集库里的卡片随滚动进出，一律抬高
+  const navCols = fixedCollection || totalTiles <= 3 ? 1 : 2;
+  const navRaised = fixedCollection || tileId >= totalTiles - navCols;
+
   return (
     <>
       <div 
@@ -1112,29 +1117,27 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
         {/* ---- Overlay Controls (visible when showOverlay is true) ---- */}
         {showOverlay && (
           <>
-            {/* Top action bar */}
-            <div 
-              className="mobile-overlay-top"
+            {/* Top action bar（悬浮玻璃条：标题/进度/人像纠偏/本窗口设置） */}
+            <div
+              className="mobile-card-bar top"
               onTouchStart={(e) => e.stopPropagation()}
               onTouchMove={(e) => e.stopPropagation()}
               onTouchEnd={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
-              style={{
-                position: 'absolute', top: 0, left: 0, right: 0,
-                zIndex: 20, padding: '6px 8px',
-                background: 'linear-gradient(180deg, rgba(0,0,0,0.7) 0%, transparent 100%)',
-                display: 'flex', alignItems: 'center', gap: 4
-              }}
             >
-              <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <span style={{ width: 5, height: 5, borderRadius: '50%', background: isPlaying ? '#10b981' : '#f59e0b', flexShrink: 0 }} />
-                <div style={{ minWidth: 0, lineHeight: 1.1 }}>
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: isPlaying ? '#10b981' : '#f59e0b', flexShrink: 0 }} />
+                <div style={{ minWidth: 0, lineHeight: 1.15 }}>
                   {(() => {
                     const igAccount = accountOf(currentCollName);
                     const full = prettyCollectionName(currentCollName);
                     if (!(igAccount && typeof onSelectAccount === 'function')) {
                       return (
-                        <div style={{ fontSize: '0.7rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#fff' }}>
+                        <div
+                          onClick={(e) => { e.stopPropagation(); onTitleClick && onTitleClick(currentCollName); }}
+                          title={onTitleClick ? '单独全屏播放这个图集' : full}
+                          style={{ fontSize: '0.74rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#fff', cursor: onTitleClick ? 'pointer' : 'default' }}
+                        >
                           {full}
                         </div>
                       );
@@ -1170,14 +1173,14 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
                       ? `第 ${pinfo.postNo}/${pinfo.totalPosts} 帖${pinfo.caption ? ` · ${pinfo.caption}` : ''}`
                       : (collectionInfo?.full_name || '');
                     return secondLine && (
-                      <div style={{ fontSize: '0.55rem', color: 'rgba(255,255,255,0.5)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div style={{ fontSize: '0.62rem', color: 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {secondLine}
                       </div>
                     );
                   })()}
                 </div>
               </div>
-              <span style={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.6)', marginRight: 4, flexShrink: 0 }}>
+              <span className="mobile-card-counter">
                 {activeIdx + 1}/{images.length}
               </span>
               {/* 人像状态切换按钮（取代原删除按钮，仅对该图生效）；非 Instagram 图集不识别，不显示 */}
@@ -1230,11 +1233,11 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
                 onTouchEnd={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
                 style={{
-                  position: 'absolute', top: 44, right: 8, zIndex: 30,
+                  position: 'absolute', top: 58, right: 8, zIndex: 30,
                   background: 'rgba(10, 15, 26, 0.95)',
                   border: '1px solid rgba(255,255,255,0.1)',
                   backdropFilter: 'blur(12px)', borderRadius: 12,
-                  padding: 12, width: 200, display: 'flex', flexDirection: 'column', gap: 10,
+                  padding: 12, width: 210, display: 'flex', flexDirection: 'column', gap: 10,
                   boxShadow: '0 10px 25px rgba(0,0,0,0.5)'
                 }}
               >
@@ -1308,43 +1311,37 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
               </div>
             )}
 
-            {/* Bottom nav bar */}
+            {/* Bottom nav bar（贴屏幕底边的卡片抬到悬浮控制条之上，否则被它盖住） */}
             <div
+              className={`mobile-card-bar bottom${navRaised ? '' : ' flush'}`}
               onTouchStart={(e) => e.stopPropagation()}
               onTouchMove={(e) => e.stopPropagation()}
               onTouchEnd={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
-              style={{
-                position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 20,
-                padding: '6px 12px',
-                background: 'linear-gradient(0deg, rgba(0,0,0,0.7) 0%, transparent 100%)',
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between'
-              }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <button className="tile-mini-btn" onClick={() => advanceSlide(-1)} title="上一张" style={{ padding: 4 }}>
-                  <ChevronLeft size={16} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                <button className="tile-mini-btn" onClick={() => advanceSlide(-1)} title="上一张" aria-label="上一张" style={{ padding: 4 }}>
+                  <ChevronLeft size={17} />
                 </button>
                 <button
                   className="tile-mini-btn"
                   onClick={() => setLocalIsPlaying(!localIsPlaying)}
                   title={localIsPlaying ? '暂停当前' : '播放当前'}
-                  style={{ padding: 4 }}
+                  aria-label={localIsPlaying ? '暂停当前' : '播放当前'}
+                  style={{ padding: 4, background: localIsPlaying ? 'rgba(139, 92, 246, 0.55)' : undefined }}
                 >
                   {localIsPlaying ? <Pause size={14} /> : <Play size={14} />}
                 </button>
-                <button className="tile-mini-btn" onClick={() => advanceSlide(1)} title="下一张" style={{ padding: 4 }}>
-                  <ChevronRight size={16} />
+                <button className="tile-mini-btn" onClick={() => advanceSlide(1)} title="下一张" aria-label="下一张" style={{ padding: 4 }}>
+                  <ChevronRight size={17} />
                 </button>
               </div>
-              <div style={{
-                fontSize: '0.6rem', color: 'rgba(255,255,255,0.5)',
-                background: 'rgba(0,0,0,0.5)', padding: '2px 6px', borderRadius: 8,
-                display: 'flex', alignItems: 'center', gap: 4
-              }}>
-                {videoFileNames.has(images[activeIdx]) && <span>🎬</span>}
-                <span>{localSpeedMult !== 1 ? `${localSpeedMult}x` : ''}</span>
-              </div>
+              {(videoFileNames.has(images[activeIdx]) || localSpeedMult !== 1) && (
+                <div className="mobile-card-speed">
+                  {videoFileNames.has(images[activeIdx]) && <span>🎬</span>}
+                  <span>{localSpeedMult !== 1 ? `${localSpeedMult}x` : '视频'}</span>
+                </div>
+              )}
             </div>
           </>
         )}

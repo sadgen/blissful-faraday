@@ -231,6 +231,84 @@
   pointer-events: auto;
 }
 
+/* 触屏上角标只随浮层出现，而浮层顶条已有同样的标题/进度：浮层期间隐藏角标，
+   免得「图集名」角标压在顶条的按钮上 */
+.mobile-card-container.show-overlay .mobile-swipe-badge,
+.mobile-card-container.show-overlay .mobile-card-folder-badge {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 点卡片唤出的浮层：上下两条悬浮玻璃条（取代原来的整宽渐变条） */
+.mobile-card-bar {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(8, 11, 19, 0.78);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  animation: mobileBarIn 0.22s ease;
+}
+
+.mobile-card-bar.top {
+  top: 8px;
+  left: 8px;
+  right: 8px;
+}
+
+.mobile-card-bar.bottom {
+  left: 8px;
+  right: auto;
+  justify-content: space-between;
+}
+
+/* 贴屏幕底边的卡片：抬到底部悬浮控制条之上（控制条 24px 悬空 + 60px 高，再留 12px 间距） */
+.mobile-card-bar.bottom:not(.flush) {
+  bottom: 96px;
+}
+
+.mobile-card-bar.bottom.flush {
+  bottom: 8px;
+}
+
+.mobile-card-counter {
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.1);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-card-speed {
+  font-size: 0.62rem;
+  color: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.08);
+  padding: 2px 7px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@keyframes mobileBarIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 「本轮已播完」提示同样让出底部悬浮控制条 */
+.mobile-layout .session-complete-badge {
+  bottom: 104px;
+}
+
 /* Image containment inside mobile card */
 .mobile-card-media-wrapper {
   width: 100%;
@@ -338,24 +416,28 @@
   color: var(--text-secondary);
 }
 
-/* 3. Floating Bottom Control Pill */
+/* 3. Floating Bottom Control Bar */
+/* 图标在上、短标签在下的四格控制条：显示 / 图库 / 配置 / 播放。
+   整条保持 ≤ 230px：安卓壳的「影视/画廊/锁/设置」竖条占屏幕左下，居中的控制条不能压上去。 */
 .mobile-floating-pill {
   position: fixed;
-  bottom: 24px;
+  bottom: max(24px, env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
-  height: 56px;
-  padding: 0 8px;
+  height: 60px;
+  padding: 0 6px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: rgba(13, 18, 31, 0.75);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  justify-content: center;
+  gap: 2px;
+  background: rgba(13, 18, 31, 0.8);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 28px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 
-              0 0 20px rgba(139, 92, 246, 0.15);
+  border-radius: 30px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5),
+              0 0 24px rgba(139, 92, 246, 0.14),
+              inset 0 1px 0 rgba(255, 255, 255, 0.06);
   z-index: 1000;
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
 }
@@ -365,13 +447,62 @@
   opacity: 0;
 }
 
+/* 带标签的控制格（显示 / 图库 / 配置） */
+.mobile-pill-item {
+  flex: 0 0 auto;
+  min-width: 52px;
+  height: 48px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.mobile-pill-item svg {
+  flex: 0 0 auto;
+}
+
+.mobile-pill-item:active {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  transform: scale(0.94);
+}
+
+/* 对应页签的面板正开着 */
+.mobile-pill-item.active {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+}
+
+/* 图集库模式下的「固定窗口」：提示当前在图集库里 */
+.mobile-pill-item.library-mode {
+  color: #c4b5fd;
+}
+
+/* 圆形按钮（播放/暂停） */
 .mobile-pill-btn {
-  width: 40px;
-  height: 40px;
-  /* 固定正方形 + 不参与 flex 收缩：否则底部控制条里的按钮会被压成左右扁的椭圆 */
-  flex: 0 0 40px;
-  min-width: 40px;
-  min-height: 40px;
+  width: 44px;
+  height: 44px;
+  /* 固定正方形 + 不参与 flex 收缩：否则控制条里的按钮会被压成左右扁的椭圆 */
+  flex: 0 0 44px;
+  min-width: 44px;
+  min-height: 44px;
   aspect-ratio: 1;
   box-sizing: border-box;
   border-radius: 50%;
@@ -385,6 +516,7 @@
   transition: all 0.2s ease;
   touch-action: manipulation;
   cursor: pointer;
+  margin-left: 4px;
 }
 
 .mobile-pill-btn:active {
@@ -396,33 +528,17 @@
   background: var(--accent-gradient);
   border: none;
   box-shadow: var(--accent-glow);
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-  min-width: 44px;
-  min-height: 44px;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  min-width: 46px;
+  min-height: 46px;
   aspect-ratio: 1;
 }
 
 .mobile-pill-btn.play-pause:active {
   transform: scale(0.9);
   filter: brightness(1.1);
-}
-
-.mobile-pill-paginator {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.mobile-pill-page-text {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 /* 4. Glassmorphic Slide-Up Bottom Control Sheet */
@@ -450,19 +566,19 @@
   bottom: 0;
   left: 0;
   width: 100%;
-  max-height: 85vh;
-  background: rgba(13, 18, 31, 0.9);
-  backdrop-filter: blur(25px) saturate(170%);
-  -webkit-backdrop-filter: blur(25px) saturate(170%);
+  max-height: 88vh;
+  background: rgba(13, 18, 31, 0.96);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 24px 24px 0 0;
+  border-radius: 22px 22px 0 0;
   z-index: 10001;
   transform: translateY(100%);
   transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   display: flex;
   flex-direction: column;
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.6);
-  padding-bottom: env(safe-area-inset-bottom, 16px);
+  padding-bottom: env(safe-area-inset-bottom, 12px);
 }
 
 .mobile-control-sheet.open {
@@ -471,7 +587,8 @@
 
 .mobile-sheet-handle {
   width: 100%;
-  height: 24px;
+  height: 26px;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -489,11 +606,275 @@
 
 .mobile-sheet-content {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 0 20px 24px 20px;
+  overscroll-behavior: contain;
+  padding: 0 16px 28px 16px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(139, 92, 246, 0.45) transparent;
+}
+
+/* 页签栏：吸顶，滚到哪都能在 显示 / 图库 / 配置 之间切 */
+.mobile-sheet-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 2px;
+  background: rgba(24, 31, 48, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+}
+
+.mobile-sheet-tab {
+  position: relative;
+  flex: 1;
+  height: 40px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.2s ease;
+}
+
+.mobile-sheet-tab.active {
+  background: var(--accent-gradient);
+  color: white;
+  box-shadow: 0 4px 14px rgba(139, 92, 246, 0.32);
+}
+
+/* 非默认设置角标 */
+.mobile-tab-dot {
+  position: absolute;
+  top: 7px;
+  right: 10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-pink);
+  box-shadow: 0 0 0 2px rgba(24, 31, 48, 0.96);
+}
+
+.mobile-sheet-tabpane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: mobilePaneIn 0.25s ease;
+}
+
+/* 分区卡片 */
+.mobile-sheet-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  border-radius: 14px;
+}
+
+.mobile-sheet-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mobile-sheet-card-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mobile-sheet-card-title svg {
+  flex: 0 0 auto;
+  color: #a78bfa;
+}
+
+/* 标题右侧的当前值 */
+.mobile-sheet-value {
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #c4b5fd;
+  background: rgba(139, 92, 246, 0.16);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-sheet-hint {
+  font-size: 0.68rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.mobile-sheet-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mobile-sheet-row-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.mobile-sheet-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-step-btn {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.2s ease;
+}
+
+.mobile-step-btn:active {
+  background: rgba(255, 255, 255, 0.15);
+  transform: scale(0.92);
+}
+
+/* 小胶囊选项（天数范围等选项多、文字短的场景） */
+.mobile-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.mobile-chip {
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.2s ease;
+}
+
+.mobile-chip.active {
+  background: var(--accent-gradient);
+  color: white;
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.28);
+}
+
+/* 当前扫描目录（路径太长时截掉开头，保留末尾） */
+.mobile-sheet-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background: rgba(0, 0, 0, 0.28);
+  border-radius: 8px;
+  padding: 6px 10px;
+  white-space: normal;
+  word-break: break-all;
+  direction: ltr;
+  text-align: left;
+}
+
+.mobile-dir-input-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.mobile-dir-input-row .mobile-text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 方形图标按钮（历史目录等） */
+.mobile-icon-btn {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.mobile-icon-btn.active {
+  background: rgba(139, 92, 246, 0.35);
+  border-color: rgba(167, 139, 250, 0.5);
+}
+
+.mobile-sheet-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.06);
+  margin: 2px 0;
+}
+
+/* 卡片内的两步确认（恢复内置目录） */
+.mobile-inline-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.mobile-inline-confirm .mobile-sheet-hint {
+  color: #fecaca;
+}
+
+@keyframes mobilePaneIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* Control Sheet Section Styling */
@@ -503,44 +884,38 @@
   gap: 8px;
 }
 
-.mobile-sheet-section-title {
-  font-family: var(--font-display);
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 /* Button & Selector groups for sheet */
 .mobile-capsule-group {
   display: flex;
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid rgba(255, 255, 255, 0.05);
-  padding: 4px;
-  border-radius: 12px;
+  padding: 3px;
+  border-radius: 11px;
   width: 100%;
   gap: 4px;
 }
 
 .mobile-capsule-btn {
   flex: 1;
-  height: 40px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 6px;
   border-radius: 8px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
+  font-family: var(--font-sans);
   font-size: 0.75rem;
   font-weight: 600;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   transition: all 0.2s ease;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .mobile-capsule-btn.active {
@@ -560,19 +935,21 @@
   gap: 8px;
 }
 
-/* Range input style */
-.mobile-range-container {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: rgba(0, 0, 0, 0.2);
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.04);
+.mobile-grid-selectors .mobile-capsule-btn {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  height: 42px;
 }
 
+.mobile-grid-selectors .mobile-capsule-btn.active {
+  background: var(--accent-gradient);
+  border-color: transparent;
+}
+
+/* Range input style */
 .mobile-range-slider {
   flex: 1;
+  min-width: 0;
   height: 6px;
   -webkit-appearance: none;
   background: rgba(255, 255, 255, 0.1);
@@ -582,8 +959,8 @@
 
 .mobile-range-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: var(--accent-purple);
   box-shadow: 0 0 10px rgba(139, 92, 246, 0.5);
@@ -591,11 +968,12 @@
 }
 
 .mobile-range-value {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  color: var(--accent-purple);
-  min-width: 32px;
+  color: #c4b5fd;
+  min-width: 44px;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Folder Settings & Rescan Panel */
@@ -603,12 +981,6 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.mobile-input-wrapper {
-  position: relative;
-  display: flex;
-  width: 100%;
 }
 
 .mobile-text-input {
@@ -619,7 +991,7 @@
   border-radius: 10px;
   color: white;
   padding: 0 12px;
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-family: var(--font-sans);
   outline: none;
   transition: border-color 0.2s;
@@ -636,24 +1008,34 @@
 
 .mobile-action-btn {
   flex: 1;
+  min-width: 0;
   height: 44px;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.05);
   color: white;
-  font-size: 0.75rem;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  white-space: nowrap;
   transition: all 0.2s ease;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .mobile-action-btn:active {
   background: rgba(255, 255, 255, 0.12);
   transform: translateY(1px);
+}
+
+.mobile-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .mobile-action-btn.primary {
@@ -667,20 +1049,22 @@
 }
 
 .mobile-action-btn.danger {
-  border-color: rgba(239, 68, 68, 0.2);
-  background: rgba(239, 68, 68, 0.08);
-  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
 }
 
 .mobile-action-btn.danger:active {
-  background: rgba(239, 68, 68, 0.15);
+  background: rgba(239, 68, 68, 0.25);
 }
 
 .mobile-sheet-error {
-  font-size: 0.65rem;
+  font-size: 0.7rem;
+  line-height: 1.5;
   color: #f87171;
   margin-top: 4px;
-  padding: 0 4px;
+  padding: 0 2px;
+  word-break: break-all;
 }
 
 /* Animations */

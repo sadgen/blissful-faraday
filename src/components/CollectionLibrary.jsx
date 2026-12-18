@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useId } from 'react';
+import { LayoutGrid, X } from 'lucide-react';
 
 import SlideshowTile from './SlideshowTile';
 import ErrorBoundary from './ErrorBoundary';
@@ -216,6 +217,15 @@ export default function CollectionLibrary({
   }
 
   return <section className={`collection-library${isMobile ? ' is-mobile' : ''}`} style={{ display: isOpen ? 'flex' : 'none' }} aria-label="图集库">
+    {/* 手机版顶栏：说明当前在图集库、共多少图集，并提供返回固定窗口的出口 */}
+    {isMobile && <header className="library-mobile-header">
+      <LayoutGrid size={15} />
+      <span className="library-mobile-title">图集库</span>
+      <span className="library-mobile-count">{total ? `${total} 个图集` : ''}</span>
+      <button type="button" className="tile-mini-btn" onClick={onClose} title="返回固定窗口" aria-label="返回固定窗口">
+        <X size={15} />
+      </button>
+    </header>}
     <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute', pointerEvents: 'none' }}>
       <defs>{Object.entries(overlapRegions).map(([index, regions]) => regions.length > 0 &&
         <OverlapMask key={index} id={`${maskPrefix}-${index}`} intersections={regions} />

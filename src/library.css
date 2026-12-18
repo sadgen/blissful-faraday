@@ -15,10 +15,19 @@
 .session-complete-badge { position: absolute; left: 50%; bottom: 42px; transform: translateX(-50%); z-index: 20; white-space: nowrap; padding: 6px 10px; border: 1px solid #a78bfa66; border-radius: 8px; background: #111827e8; color: #ddd6fe; font-size: 11px; pointer-events: none; }
 .library-card-player { width: 100%; height: 100%; outline: none; }
 .library-card-player:focus-visible { outline: 2px solid #a78bfa; outline-offset: -2px; border-radius: 12px; }
-.mobile-library-entry { gap: 5px; width: auto; padding: 0 10px; font-size: 12px; }
 .library-placeholder { height: 100%; display: grid; place-items: center; overflow: hidden; color: #94a3b8; font-size: 12px; position: relative; }
 .library-placeholder img { position: absolute; width: 100%; height: 100%; object-fit: contain; opacity: .45; }
 .library-placeholder span { position: relative; padding: 8px; background: #10131db0; border-radius: 6px; }
 
 .library-status button { color: #e2e8f0; background: #141927; border: 1px solid #a78bfa55; border-radius: 8px; padding: 7px 10px; cursor: pointer; }
 .library-card .mobile-card-container { touch-action: pan-y pinch-zoom; }
+
+/* ─── 手机版图集库 ───────────────────────────────────────────────────────
+   顶栏说明"这是图集库 + 共多少图集"并给返回出口；列表底部留出悬浮控制条的高度，
+   末行能滚到控制条上方。 */
+.library-mobile-header { flex: 0 0 auto; position: relative; z-index: 6; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 10px 0 14px; background: rgba(13, 18, 31, 0.94); border-bottom: 1px solid rgba(255, 255, 255, 0.08); color: #a78bfa; }
+.library-mobile-title { font-size: 0.86rem; font-weight: 700; color: #f3f4f6; }
+.library-mobile-count { flex: 1; font-size: 0.72rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
+.collection-library.is-mobile .library-scroller { padding-bottom: 96px; }
+.collection-library.is-mobile .library-seen { top: 8px; bottom: auto; left: 8px; }
+.collection-library.is-mobile .session-complete-badge { bottom: 104px; }

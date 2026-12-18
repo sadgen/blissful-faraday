@@ -1,8 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { Play, Pause, Settings, Library, ZoomIn, ZoomOut } from 'lucide-react';
+import { Play, Pause, Monitor, Library, SlidersHorizontal, Grid2x2, ZoomIn, ZoomOut } from 'lucide-react';
 import MobileControlSheet from './MobileControlSheet';
 import MediaGridView from './MediaGridView';
-import FaradaySuiteMenu from './FaradaySuiteMenu';
 import useOverlayBackClose from '../hooks/useOverlayBackClose';
 
 export default function MobilePlaybackControls({
@@ -91,12 +90,21 @@ export default function MobilePlaybackControls({
 }) {
   const [showZoomSlider, setShowZoomSlider] = useState(false);
   const [isGridViewOpen, setIsGridViewOpen] = useState(false);
+  // 设置面板当前页签：底部栏的「显示」「配置」各自直达，页签内可互切
+  const [settingsTab, setSettingsTab] = useState('display');
   const sliderTimeoutRef = useRef(null);
 
   // 手机返回键/边缘侧滑：配置抽屉与平铺检视打开时只收起浮层。
   // 注意声明顺序在前：与平铺检视同拍交接时先释放抽屉的哨兵，检视再继承。
   useOverlayBackClose(isSettingsOpen, () => setIsSettingsOpen(false));
   useOverlayBackClose(isGridViewOpen, () => setIsGridViewOpen(false));
+
+  // 没有图集时（空状态按钮打开的面板）：多半是扫描目录不对，直接落到「配置」
+  useEffect(() => {
+    if (isSettingsOpen && collections.length === 0) {
+      setSettingsTab('config');
+    }
+  }, [isSettingsOpen, collections.length]);
 
   const triggerZoomSliderBriefly = () => {
     setShowZoomSlider(true);
@@ -119,29 +127,50 @@ export default function MobilePlaybackControls({
   return <>
       {/* 3. Floating Bottom Control Pill */}
       {collections.length > 0 && (
-        <div className="mobile-floating-pill">
-          {/* Faraday Suite Switcher */}
-          <FaradaySuiteMenu currentApp="gallery" direction="up" />
-
-          {/* Settings Trigger */}
-          <button 
+        <div className="mobile-floating-pill" role="toolbar" aria-label="画廊控制栏">
+          {/* 显示设置：分屏、缩放、轮播速度与动画 */}
+          <button
             type="button"
-            className="mobile-pill-btn"
-            onClick={() => setIsSettingsOpen(true)}
+            className={`mobile-pill-item ${isSettingsOpen && settingsTab === 'display' ? 'active' : ''}`}
+            onClick={() => { setSettingsTab('display'); setIsSettingsOpen(true); }}
+            title="显示设置：分屏、显示大小、轮播速度与过渡动画"
+            aria-label="显示设置"
           >
-            <Settings size={18} />
+            <Monitor size={19} />
+            <span>显示</span>
           </button>
 
-          <button type="button" className="mobile-pill-btn mobile-library-entry"
-            title={isLibraryMode ? '返回固定窗口' : '切换到图集库'} aria-label={isLibraryMode ? '固定窗口' : '图集库'} onClick={onOpenLibrary}>
-            <Library size={18} /><span>{isLibraryMode ? '固定窗口' : '图集库'}</span>
+          {/* 图集库 ⇄ 固定窗口 */}
+          <button
+            type="button"
+            className={`mobile-pill-item ${isLibraryMode ? 'library-mode' : ''}`}
+            title={isLibraryMode ? '返回固定窗口' : '打开图集库'}
+            aria-label={isLibraryMode ? '固定窗口' : '图集库'}
+            onClick={onOpenLibrary}
+          >
+            {isLibraryMode ? <Grid2x2 size={19} /> : <Library size={19} />}
+            <span>{isLibraryMode ? '固定窗口' : '图库'}</span>
+          </button>
+
+          {/* 配置：扫描目录、安全中心（原 Suite 切换器位置；App 内切换由外壳负责） */}
+          <button
+            type="button"
+            className={`mobile-pill-item ${isSettingsOpen && settingsTab === 'config' ? 'active' : ''}`}
+            onClick={() => { setSettingsTab('config'); setIsSettingsOpen(true); }}
+            title="配置：扫描目录、恢复内置目录、安全中心"
+            aria-label="配置"
+          >
+            <SlidersHorizontal size={19} />
+            <span>配置</span>
           </button>
 
           {/* Central Play/Pause button */}
-          <button 
+          <button
             type="button"
             className="mobile-pill-btn play-pause"
             onClick={() => setGlobalIsPlaying(!globalIsPlaying)}
+            title={globalIsPlaying ? '暂停轮播' : '继续轮播'}
+            aria-label={globalIsPlaying ? '暂停' : '播放'}
           >
             {globalIsPlaying ? <Pause size={20} style={{ fill: 'white' }} /> : <Play size={20} style={{ fill: 'white' }} />}
           </button>
@@ -150,10 +179,12 @@ export default function MobilePlaybackControls({
 
       {/* 4. Glassmorphic Slide-Up Settings Drawer */}
       <MobileControlSheet
-        isLibraryMode={isLibraryMode}
-        onOpenLibrary={onOpenLibrary} onRestartPlayback={onRestartPlayback}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        activeTab={settingsTab}
+        onTabChange={setSettingsTab}
+        isLibraryMode={isLibraryMode}
+        onOpenLibrary={onOpenLibrary} onRestartPlayback={onRestartPlayback}
         collections={collections}
         tileCount={tileCount}
         setTileCount={setTileCount}
@@ -176,6 +207,7 @@ export default function MobilePlaybackControls({
         dirError={dirError}
         isSubmittingDir={isSubmittingDir}
         scanDirectory={scanDirectory}
+        fetchCollections={fetchCollections}
         fetchCacheInfo={fetchCacheInfo}
         cacheInfo={cacheInfo}
         cacheMessage={cacheMessage}
@@ -222,19 +254,19 @@ export default function MobilePlaybackControls({
       />
 
       {/* 6. Floating Vertical Zoom Slider on Right Screen Edge */}
-      <div 
+      <div
         className="mobile-edge-zoom-sensor"
         onTouchStart={triggerZoomSliderBriefly}
         onTouchMove={triggerZoomSliderBriefly}
       />
 
-      <div 
+      <div
         className={`mobile-edge-zoom-panel ${showZoomSlider ? 'visible' : ''}`}
         onTouchStart={triggerZoomSliderBriefly}
         onTouchMove={triggerZoomSliderBriefly}
       >
-        <button 
-          type="button" 
+        <button
+          type="button"
           className="mobile-edge-zoom-btn"
           onClick={() => {
             zoomIn();
@@ -245,7 +277,7 @@ export default function MobilePlaybackControls({
         </button>
 
         <div className="mobile-edge-zoom-slider-wrapper">
-          <input 
+          <input
             type="range"
             min="0.3"
             max="1.5"
@@ -259,8 +291,8 @@ export default function MobilePlaybackControls({
           />
         </div>
 
-        <button 
-          type="button" 
+        <button
+          type="button"
           className="mobile-edge-zoom-btn"
           onClick={() => {
             zoomOut();
