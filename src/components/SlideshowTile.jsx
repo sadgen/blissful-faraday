@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, forwardRef, useImperativeHand
 import {
   Play, Pause, ChevronRight, ChevronLeft,
   Maximize2, Minimize2, Settings, Shuffle, HelpCircle,
-  Undo2, Redo2, UserCheck, UserX
+  Undo2, Redo2, UserCheck, UserX, Trash2, Images
 } from 'lucide-react';
 import { isVideoFile, prettyCollectionName, accountOf } from '../utils/imageHelpers';
 import useImagePreloader from '../hooks/useImagePreloader';
@@ -253,6 +253,97 @@ const SlideshowTile = forwardRef(function SlideshowTile({
     }
   };
 
+  // 删除当前媒体（单文件；10 秒撤销期内不落盘）：仅移除本地播放队列，后端删除由 UndoToast 定时提交
+  const handleDelete = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (images.length === 0 || activeIdx < 0 || activeIdx >= images.length) return;
+    const currentMediaName = images[activeIdx];
+    const currentColl = currentCollName;
+    const currentIdx = activeIdx;
+    const isVideo = isVideoFile(currentMediaName) || videoFileNames.has(currentMediaName);
+    const isLastMedia = images.length <= 1;
+
+    if (isLastMedia) {
+      skipToNextCollection(1);
+    } else {
+      removeImage(currentMediaName);
+      if (activeIdx >= images.length - 1) {
+        setActiveIdx(Math.max(0, images.length - 2));
+      }
+      setOutgoingIdx(null);
+    }
+
+    if (onQueueDelete) {
+      onQueueDelete({
+        collection: currentColl,
+        name: currentMediaName,
+        isVideo,
+        isLastMedia,
+        onUndo: () => {
+          if (isLastMedia) {
+            setCurrentCollName(currentColl);
+            if (onCollectionChange) onCollectionChange(tileId, currentColl);
+          } else if (currentCollName === currentColl) {
+            restoreImage(currentMediaName, currentIdx);
+            setActiveIdx(currentIdx);
+          }
+        },
+      });
+    }
+  };
+
+  // 删除整个帖子：按帖子索引找出该帖全部文件，一次提交撤销任务（10 秒后按 postId 整帖落盘删除）
+  const handleDeletePost = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (!activePostInfo || !postIndex) return;
+    const postFiles = images.filter(f => postIndex.get(f)?.postId === activePostInfo.postId);
+    if (!postFiles.length) return;
+    const snapshot = images.slice();
+    const coll = currentCollName;
+    const isWholeColl = postFiles.length >= images.length;
+
+    if (isWholeColl) {
+      skipToNextCollection(1);
+    } else {
+      postFiles.forEach(f => removeImage(f));
+      const firstIdx = images.indexOf(postFiles[0]);
+      setActiveIdx(Math.max(0, Math.min(firstIdx, images.length - postFiles.length - 1)));
+      setOutgoingIdx(null);
+    }
+
+    if (onQueueDelete) {
+      onQueueDelete({
+        collection: coll,
+        postId: activePostInfo.postId,
+        names: postFiles,
+        isVideo: false,
+        isLastMedia: isWholeColl,
+        onUndo: () => {
+          if (isWholeColl) {
+            setCurrentCollName(coll);
+            if (onCollectionChange) onCollectionChange(tileId, coll);
+            return;
+          }
+          if (currentCollNameRef.current !== coll) return;
+          setImages(prev => {
+            const merged = prev.filter(f => !postFiles.includes(f));
+            postFiles.forEach(f => {
+              const origIdx = snapshot.indexOf(f);
+              merged.splice(Math.min(origIdx, merged.length), 0, f);
+            });
+            return merged;
+          });
+        },
+      });
+    }
+  };
+
   // --- Hook 3: Tile Drag ---
   const {
     isDragging,
@@ -347,6 +438,10 @@ const SlideshowTile = forwardRef(function SlideshowTile({
 
   // 当前媒体的帖子信息（IG 账号图集才有）：第 x/y 帖 + caption
   const activePostInfo = postIndex && images[activeIdx] ? postIndex.get(images[activeIdx]) : null;
+  // 当前帖子在播放队列里的文件数（用于删帖按钮的提示文案）
+  const activePostFileCount = activePostInfo
+    ? images.filter(f => postIndex.get(f)?.postId === activePostInfo.postId).length
+    : 0;
 
   // ─── 播放历史（回退/前进）────────────────────────────────────────────────
   // 随机播放切换快、且切到新图集后"上一张"回不去：这里把每一帧实际显示过的
@@ -688,7 +783,35 @@ const SlideshowTile = forwardRef(function SlideshowTile({
             <span style={{ opacity: 0.6, fontSize: '0.75rem', flexShrink: 0 }}>({activeIdx + 1}/{images.length})</span>
           </div>
           <div className="tile-controls-group">
-            {/* 人像状态切换（取代原删除按钮）：点击一键翻转人像/非人像，仅对该图生效；非 Instagram 图集不识别，不显示 */}
+            {!isMaximized && activePostInfo && (
+              <button
+                type="button"
+                className="tile-mini-btn"
+                onClick={handleDeletePost}
+                onMouseDown={(e) => e.stopPropagation()}
+                disabled={images.length === 0}
+                title={`删除整个帖子（第 ${activePostInfo.postNo}/${activePostInfo.totalPosts} 帖，共 ${activePostFileCount} 个文件，10 秒内可撤销）`}
+                style={{ color: '#ef4444' }}
+              >
+                <Images size={14} />
+              </button>
+            )}
+            {!isMaximized && (
+              <button
+                type="button"
+                className="tile-mini-btn"
+                onClick={handleDelete}
+                onMouseDown={(e) => e.stopPropagation()}
+                disabled={images.length === 0}
+                title={images.length > 0
+                  ? `删除当前${(isVideoFile(images[activeIdx] || '') || videoFileNames.has(images[activeIdx])) ? '视频' : '图片'}（10 秒内可撤销）`
+                  : '删除'}
+                style={{ color: images.length === 0 ? 'var(--text-muted)' : '#ef4444' }}
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
+            {/* 人像状态切换：点击一键翻转人像/非人像，仅对该图生效；非 Instagram 图集不识别，不显示 */}
             {!isMaximized && images.length > 0 && personDetected && (() => {
               const curFile = images[activeIdx];
               const m = curFile ? personMeta[curFile] : null;

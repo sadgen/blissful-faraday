@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
-import { Play, Pause, X, ChevronRight, ChevronLeft, Maximize2, Minimize2, Settings, Shuffle, UserCheck, UserX } from 'lucide-react';
+import { Play, Pause, X, ChevronRight, ChevronLeft, Maximize2, Minimize2, Settings, Shuffle, UserCheck, UserX, Trash2, Images } from 'lucide-react';
 import { isVideoFile, getImageDimensions, prettyCollectionName, accountOf } from '../utils/imageHelpers';
 
 const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
@@ -798,6 +798,110 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
     }
   };
 
+  // 删除当前媒体（手机端；10 秒撤销期内不落盘，后端删除由 UndoToast 定时提交）
+  const handleDelete = useCallback((e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (images.length === 0 || activeIdx < 0 || activeIdx >= images.length) return;
+    const currentMediaName = images[activeIdx];
+    const currentColl = currentCollName;
+    const currentIdx = activeIdx;
+    const isVideo = isVideoFile(currentMediaName) || videoFileNames.has(currentMediaName);
+    const isLastMedia = images.length <= 1;
+
+    if (isLastMedia) {
+      skipToNextCollection(1);
+    } else {
+      preloadCacheRef.current.delete(`${currentCollName}:${currentMediaName}`);
+      setImages(prev => prev.filter(img => img !== currentMediaName));
+      if (activeIdx >= images.length - 1) {
+        setActiveIdx(Math.max(0, images.length - 2));
+      }
+      setOutgoingIdx(null);
+      resetProgressBar();
+    }
+
+    if (onQueueDelete) {
+      onQueueDelete({
+        collection: currentColl,
+        name: currentMediaName,
+        isVideo,
+        isLastMedia,
+        onUndo: () => {
+          if (isLastMedia) {
+            setCurrentCollName(currentColl);
+            if (onCollectionChange) onCollectionChange(tileId, currentColl);
+          } else if (currentCollName === currentColl) {
+            setImages(prev => {
+              if (prev.includes(currentMediaName)) return prev;
+              const next = [...prev];
+              const insertAt = Math.min(Math.max(0, currentIdx), next.length);
+              next.splice(insertAt, 0, currentMediaName);
+              return next;
+            });
+            setActiveIdx(currentIdx);
+            resetProgressBar();
+          }
+        },
+      });
+    }
+  }, [currentCollName, images, activeIdx, videoFileNames, skipToNextCollection, resetProgressBar, onQueueDelete, onCollectionChange, tileId]);
+
+  // 删除整个帖子：按帖子索引找出该帖全部文件，一次提交撤销任务（10 秒后按 postId 整帖落盘删除）
+  const handleDeletePost = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const pinfo = postIndex && images[activeIdx] ? postIndex.get(images[activeIdx]) : null;
+    if (!pinfo) return;
+    const postFiles = images.filter(f => postIndex.get(f)?.postId === pinfo.postId);
+    if (!postFiles.length) return;
+    const snapshot = images.slice();
+    const coll = currentCollName;
+    const isWholeColl = postFiles.length >= images.length;
+
+    if (isWholeColl) {
+      skipToNextCollection(1);
+    } else {
+      postFiles.forEach(f => preloadCacheRef.current.delete(`${coll}:${f}`));
+      setImages(prev => prev.filter(img => !postFiles.includes(img)));
+      const firstIdx = images.indexOf(postFiles[0]);
+      setActiveIdx(Math.max(0, Math.min(firstIdx, images.length - postFiles.length - 1)));
+      setOutgoingIdx(null);
+      resetProgressBar();
+    }
+
+    if (onQueueDelete) {
+      onQueueDelete({
+        collection: coll,
+        postId: pinfo.postId,
+        names: postFiles,
+        isVideo: false,
+        isLastMedia: isWholeColl,
+        onUndo: () => {
+          if (isWholeColl) {
+            setCurrentCollName(coll);
+            if (onCollectionChange) onCollectionChange(tileId, coll);
+            return;
+          }
+          if (currentCollNameRef.current !== coll) return;
+          setImages(prev => {
+            const merged = prev.filter(f => !postFiles.includes(f));
+            postFiles.forEach(f => {
+              const origIdx = snapshot.indexOf(f);
+              merged.splice(Math.min(origIdx, merged.length), 0, f);
+            });
+            return merged;
+          });
+          resetProgressBar();
+        },
+      });
+    }
+  };
+
   // TOUCH GESTURE HANDLERS
   const handleTouchStart = (e) => {
     if (fixedCollection) {
@@ -1201,7 +1305,40 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
               <span className="mobile-card-counter">
                 {activeIdx + 1}/{images.length}
               </span>
-              {/* 人像状态切换按钮（取代原删除按钮，仅对该图生效）；非 Instagram 图集不识别，不显示 */}
+              {/* 删除整个帖子（仅帖子结构图集显示；10 秒内可撤销） */}
+              {images.length > 0 && postIndex && (() => {
+                const pinfo = postIndex.get(images[activeIdx]);
+                if (!pinfo) return null;
+                const postFileCount = images.filter(f => postIndex.get(f)?.postId === pinfo.postId).length;
+                return (
+                  <button
+                    type="button"
+                    className="tile-mini-btn"
+                    onClick={handleDeletePost}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    title={`删除整个帖子（第 ${pinfo.postNo}/${pinfo.totalPosts} 帖，共 ${postFileCount} 个文件，10 秒内可撤销）`}
+                    style={{ color: '#ef4444', flexShrink: 0 }}
+                  >
+                    <Images size={13} />
+                  </button>
+                );
+              })()}
+              {/* 删除当前媒体（10 秒内可撤销） */}
+              {images.length > 0 && (
+                <button
+                  type="button"
+                  className="tile-mini-btn"
+                  onClick={handleDelete}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  title={`删除当前${(isVideoFile(images[activeIdx] || '') || videoFileNames.has(images[activeIdx])) ? '视频' : '图片'}（10 秒内可撤销）`}
+                  style={{ color: '#ef4444', flexShrink: 0 }}
+                >
+                  <Trash2 size={13} />
+                </button>
+              )}
+              {/* 人像状态切换按钮（仅对该图生效）；非 Instagram 图集不识别，不显示 */}
               {images.length > 0 && personDetected && (() => {
                 const curFile = images[activeIdx];
                 const m = curFile ? personMeta[curFile] : null;
