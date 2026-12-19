@@ -85,8 +85,9 @@ export default function App() {
   const [globalSpeed, setGlobalSpeed] = useState(savedConfig?.globalSpeed || 5000);
   const [globalIsPlaying, setGlobalIsPlaying] = useState(savedConfig?.globalIsPlaying !== undefined ? savedConfig.globalIsPlaying : true);
   const [globalRefreshTrigger, setGlobalRefreshTrigger] = useState(0);
-  const [libraryOpen, setLibraryOpen] = useState(false);
-  const [libraryVisited, setLibraryVisited] = useState(false);
+  // 记住上次使用的模式：图集库 or 固定窗口（刷新/重开保持；首次默认固定窗口）
+  const [libraryOpen, setLibraryOpen] = useState(savedConfig?.libraryOpen === true);
+  const [libraryVisited, setLibraryVisited] = useState(savedConfig?.libraryOpen === true);
   const [libraryReloadTrigger, setLibraryReloadTrigger] = useState(0);
   const [playbackRound, setPlaybackRound] = useState(0);
   const [, setSeenRevision] = useState(0);
@@ -654,13 +655,14 @@ export default function App() {
       accountFilter,
       personFilter,
       pinnedAccounts,
+      libraryOpen,
     };
     try {
       localStorage.setItem('blissfulFaradayConfig', JSON.stringify(config));
     } catch (err) {
       console.warn('Failed to save config:', err);
     }
-  }, [tileCount, globalSpeed, globalIsPlaying, globalTransitionEffect, isSyncMode, sortMethod, sortDirs, isAutoTiling, zoomScale, videoSpeed, imageSort, recentPostDays, recentDlDays, accountFilter, personFilter, pinnedAccounts]);
+  }, [tileCount, globalSpeed, globalIsPlaying, globalTransitionEffect, isSyncMode, sortMethod, sortDirs, isAutoTiling, zoomScale, videoSpeed, imageSort, recentPostDays, recentDlDays, accountFilter, personFilter, pinnedAccounts, libraryOpen]);
 
   // 范围/人像过滤变化时重新拉取图集列表
   useEffect(() => {
