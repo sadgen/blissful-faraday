@@ -1,6 +1,7 @@
-# Instagram 浏览同步（油猴脚本）
+# 浏览同步（油猴脚本）—— Instagram + 抖音
 
-正常刷 Instagram 时，自动把看过的图片/视频同步到本地画廊。**只收集页面上已经加载过的媒体地址**，不产生任何额外的 IG 请求——浏览节奏就是唯一的请求节奏，这是对账号最安全的采集方式。
+同一个脚本 `blissful-harvest.user.js` 同时支持 Instagram 与抖音（按当前站点自动分流到对应适配器）；
+下面先讲 Instagram，抖音部分见文末「抖音浏览同步」。正常刷 Instagram 时，自动把看过的图片/视频同步到本地画廊。**只收集页面上已经加载过的媒体地址**，不产生任何额外的 IG 请求——浏览节奏就是唯一的请求节奏，这是对账号最安全的采集方式。
 
 ## 工作原理
 
@@ -90,9 +91,9 @@ Ctrl/中键点击胶囊手动后台打开。
 
 ---
 
-# 抖音浏览同步（油猴脚本）
+# 抖音浏览同步（同一脚本，无需另装）
 
-`blissful-douyin.user.js`：正常刷抖音网页版（`www.douyin.com`）时，把页面自己加载出的
+`blissful-harvest.user.js` 内置抖音适配器：正常刷抖音网页版（`www.douyin.com`）时，把页面自己加载出的
 **视频**（aweme JSON 里的官方 play_addr 直链）自动同步到本地画廊的**抖音库**
 （`~/Pictures/douyin-scraped/{账号}/`，与 Instagram 库分开存放）。
 
@@ -113,8 +114,8 @@ Ctrl/中键点击胶囊手动后台打开。
 
 ## 使用
 
-1. 浏览器安装 ScriptCat / Tampermonkey 后，直接打开画廊脚本直链安装：
-   `https://gallery.example.com:8443/userscripts/blissful-douyin.user.js`
+1. 浏览器安装 ScriptCat / Tampermonkey 后，直接打开画廊脚本直链安装/更新：
+   `https://gallery.example.com:8443/userscripts/blissful-harvest.user.js`
    （内置 `@updateURL`/`@downloadURL`，画廊升级时自动更新）。
 2. 打开画廊并登录一次（回传需要会话 cookie）。
 3. 在画廊设置 → 存储 → 扫描目录里点「抖音库」快捷填入（`~/Pictures/douyin-scraped`）

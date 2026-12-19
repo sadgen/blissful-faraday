@@ -12,7 +12,7 @@
 - **为 10,000+ 目录优化**：持久磁盘缓存索引（首次扫描后写入 `.collection-cache.json`），服务重启后秒级恢复；目录只读时自动回退内存缓存
 - **安全的媒体管理**：单张图片 / 单个视频独立删除，UndoToast 防误触撤销；图集整册删除需二次确认
 - **认证与安全中心**：bcrypt 密码哈希登录、HttpOnly 会话 Cookie、会话列表管理与吊销、访问日志审计
-- **Instagram 浏览同步**（油猴脚本）：正常刷 IG 时自动把已加载的图片/视频回传到本地画廊，请求节奏与真人浏览一致，详见 [`userscripts/README.md`](userscripts/README.md)
+- **浏览同步**（油猴脚本）：同一个 `blissful-harvest.user.js` 同时支持 Instagram 与抖音——正常刷时自动把已加载的媒体（IG 图片/视频、抖音视频直链）回传到本地画廊对应库，请求节奏与真人浏览一致，详见 [`userscripts/README.md`](userscripts/README.md)
 
 ## 技术栈
 
@@ -72,7 +72,7 @@ PORT=4000 node server/index.js  # 自定义端口
 │   ├── components/    # 布局、轮播、登录、安全中心、UndoToast 等
 │   ├── hooks/         # 删除撤销、图片预加载、轮播播放、拖拽
 │   └── ...
-├── userscripts/       # Instagram 浏览同步油猴脚本（含独立文档）
+├── userscripts/       # 浏览同步油猴脚本（Instagram + 抖音，含独立文档）
 ├── vite.config.js     # 开发/预览服务器 + API 中间件挂载
 └── index.html
 ```
