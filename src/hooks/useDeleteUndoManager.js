@@ -50,7 +50,7 @@ export default function useDeleteUndoManager(fetchCollections) {
       const res = await fetch(deleteUrlFor(item), { method: 'POST' });
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-      if (data.folderDeleted && fetchCollections) {
+      if (fetchCollections) {
         try { await fetchCollections(); } catch (err) { console.error('Failed to refresh collections:', err); }
       }
     } catch (err) {

@@ -298,7 +298,10 @@ export default function App() {
     }
   };
 
-  const { toasts, queueDelete } = useDeleteUndoManager(fetchCollections);
+  // 删除真落盘后刷新图集索引 + 图集库列表（图集库模式也生效）
+  const { toasts, queueDelete } = useDeleteUndoManager(async () => {
+    try { await fetchCollections(); } finally { setLibraryReloadTrigger(v => v + 1); }
+  });
 
   // Fetch admin config automatically on settings open
   useEffect(() => {
@@ -1254,6 +1257,7 @@ export default function App() {
         recentPostDays={recentPostDays} setRecentPostDays={setRecentPostDays}
         recentDlDays={recentDlDays} setRecentDlDays={setRecentDlDays}
         accountFilter={accountFilter} onSelectAccount={handleSelectAccount}
+        onQueueDelete={queueDelete}
         seen={sessionRef.current.seen(scanDirectory)} onViewed={markLibraryViewed} isMobile={isMobile}
       />}
     </>

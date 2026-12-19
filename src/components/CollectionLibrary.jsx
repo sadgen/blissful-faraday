@@ -49,7 +49,7 @@ export default function CollectionLibrary({
   personFilter, setPersonFilter, recentPostDays, setRecentPostDays,
   recentDlDays, setRecentDlDays, accountFilter, onSelectAccount,
   seen, onViewed, isMobile, tileCount, setTileCount, zoomScale, setZoomScale,
-  playbackControls, controlsOpen = false, isSyncMode = false, refreshTrigger = 0,
+  playbackControls, controlsOpen = false, isSyncMode = false, refreshTrigger = 0, onQueueDelete,
 }) {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
@@ -210,6 +210,7 @@ export default function CollectionLibrary({
             globalSpeed={globalSpeed} globalIsPlaying={globalIsPlaying}
             globalTransitionEffect={globalTransitionEffect} videoSpeed={videoSpeed}
             imageSort={imageSort} personFilter={personFilter} onMaximizedChange={setMaximized}
+            onQueueDelete={onQueueDelete}
           />
         </ErrorBoundary>
       </article>; })}
