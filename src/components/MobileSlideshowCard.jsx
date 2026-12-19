@@ -1096,6 +1096,7 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
             if (igAccount && typeof onSelectAccount === 'function') {
               const isPinned = pinnedAccount === igAccount;
               const rest = prettyCollectionName(currentCollName).replace(`@${igAccount}`, '');
+              const displayName = collectionInfo?.full_name || '';
               return (
                 <>
                   📂{' '}
@@ -1114,8 +1115,11 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
                       fontWeight: isPinned ? 'bold' : 'inherit',
                     }}
                   >
-                    @{igAccount}{isPinned ? ' 📌' : ''}
+                    {displayName || `@${igAccount}`}{isPinned ? ' 📌' : ''}
                   </span>
+                  {displayName && (
+                    <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: '0.62rem', marginLeft: 4 }}>@{igAccount}</span>
+                  )}
                   {rest}
                 </>
               );
@@ -1154,6 +1158,7 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
                     }
                     const isPinned = pinnedAccount === igAccount;
                     const rest = full.replace(`@${igAccount}`, '');
+                    const displayName = collectionInfo?.full_name || '';
                     return (
                       <div style={{ fontSize: '0.7rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#fff' }}>
                         <span
@@ -1171,8 +1176,11 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
                             fontWeight: isPinned ? 'bold' : 'inherit',
                           }}
                         >
-                          @{igAccount}{isPinned ? ' 📌' : ''}
+                          {displayName || `@${igAccount}`}{isPinned ? ' 📌' : ''}
                         </span>
+                        {displayName && (
+                          <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: '0.6rem', marginLeft: 4 }}>@{igAccount}</span>
+                        )}
                         {rest}
                       </div>
                     );
@@ -1181,7 +1189,7 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
                     const pinfo = postIndex && images[activeIdx] ? postIndex.get(images[activeIdx]) : null;
                     const secondLine = pinfo
                       ? `第 ${pinfo.postNo}/${pinfo.totalPosts} 帖${pinfo.caption ? ` · ${pinfo.caption}` : ''}`
-                      : (collectionInfo?.full_name || '');
+                      : '';
                     return secondLine && (
                       <div style={{ fontSize: '0.62rem', color: 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {secondLine}

@@ -204,8 +204,10 @@ export default function AccountList({
   const rowMinHeight = dense ? 34 : 46;
   const checkboxSize = dense ? 13 : 15;
   const profileByUser = {};
+  const fullNameByUser = {};
   for (const a of accounts) {
     if (a && a.profileUrl) profileByUser[a.username] = a.profileUrl;
+    if (a && a.fullName) fullNameByUser[a.username] = a.fullName;
   }
 
   if (!loading && !error && !library) {
@@ -307,7 +309,7 @@ export default function AccountList({
                 }}
               >
                 <Pin size={dense ? 9 : 11} />
-                窗口{Number(tileId) + 1} · @{username}
+                窗口{Number(tileId) + 1} · {fullNameByUser[username] || `@${username}`}
                 <button
                   type="button"
                   onClick={() => onUnpinTile && onUnpinTile(Number(tileId), username)}
@@ -344,7 +346,7 @@ export default function AccountList({
           }}
         >
           <X size={dense ? 11 : 13} />
-          已选 {selected.length} 个账号{selected.length <= 2 ? `（@${selected.join('、@')}）` : ''}（点击清空）
+          已选 {selected.length} 个账号{selected.length <= 2 ? `（${selected.map(u => fullNameByUser[u] || `@${u}`).join('、')}）` : ''}（点击清空）
         </button>
       )}
 
@@ -411,10 +413,10 @@ export default function AccountList({
                     color: active ? '#d8b4fe' : 'var(--text-primary)',
                     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                   }}>
-                    @{acc.username}
+                    {acc.fullName || `@${acc.username}`}
                     {acc.fullName && (
                       <span style={{ fontWeight: 'normal', color: 'var(--text-muted)', marginLeft: 6, fontSize: dense ? '0.6rem' : '0.7rem' }}>
-                        {acc.fullName}
+                        @{acc.username}
                       </span>
                     )}
                   </div>
@@ -529,16 +531,16 @@ export default function AccountList({
                     href={profileUrl}
                     target="_blank"
                     rel="noreferrer noopener"
-                    title={`打开 @${u} 的${platformLabel || ''}主页（Ctrl/中键点击=后台标签页）`}
+                    title={`打开 ${fullNameByUser[u] ? `${fullNameByUser[u]}（@${u}）` : `@${u}`} 的${platformLabel || ''}主页（Ctrl/中键点击=后台标签页）`}
                     style={pillStyle}
                   >
                     <Instagram size={dense ? 10 : 12} />
-                    @{u} ↗
+                    {fullNameByUser[u] || `@${u}`} ↗
                   </a>
                 ) : (
-                  <span style={pillStyle} title={`@${u} 暂无主页链接`}>
+                  <span style={pillStyle} title={`${fullNameByUser[u] ? `${fullNameByUser[u]}（@${u}）` : `@${u}`} 暂无主页链接`}>
                     <Instagram size={dense ? 10 : 12} />
-                    @{u}
+                    {fullNameByUser[u] || `@${u}`}
                   </span>
                 )}
                 <button

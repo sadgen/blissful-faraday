@@ -641,8 +641,10 @@ const SlideshowTile = forwardRef(function SlideshowTile({
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.2 }}>
               {(() => {
                 const igAccount = accountOf(currentCollName);
-                const label = fixedCollection ? prettyCollectionName(currentCollName) : `@${collectionInfo?.username || (igAccount || currentCollName) || '选择图片集'}`;
-                // 仅 IG 复合图集（user::postId）提供"固定本窗口只看该账号"点击入口；普通文件夹保持纯文本
+                const handle = collectionInfo?.username || igAccount || currentCollName || '选择图片集';
+                const displayName = !fixedCollection && collectionInfo?.full_name ? collectionInfo.full_name : '';
+                const label = fixedCollection ? prettyCollectionName(currentCollName) : (displayName || `@${handle}`);
+                // 仅复合图集（user::postId）提供"固定本窗口只看该账号"点击入口；普通文件夹保持纯文本
                 if (!igAccount || typeof onSelectAccount !== 'function') {
                   return (
                     <span style={{ fontSize: '0.8rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -665,7 +667,11 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                       color: isPinned ? '#d8b4fe' : 'inherit',
                     }}
                   >
-                    {label}{isPinned ? ' 📌' : ''}
+                    {label}{displayName && (
+                      <span style={{ fontWeight: 'normal', color: 'var(--text-muted)', marginLeft: 6, fontSize: '0.65rem' }}>
+                        @{handle}
+                      </span>
+                    )}{isPinned ? ' 📌' : ''}
                   </span>
                 );
               })()}
@@ -673,7 +679,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                 <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   第 {activePostInfo.postNo}/{activePostInfo.totalPosts} 帖{activePostInfo.caption ? ` · ${activePostInfo.caption}` : ''}
                 </span>
-              ) : collectionInfo?.full_name && (
+              ) : collectionInfo?.full_name && fixedCollection && (
                 <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {collectionInfo.full_name}
                 </span>
