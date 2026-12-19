@@ -188,3 +188,24 @@ test('手势没校验通过时整趟请求都不改：同请求里的改密码�
   assert.equal((await login(handler, { password: 'new-password-1' })).statusCode, 200);
   assert.equal((await login(handler, { pattern: PATTERN })).statusCode, 200);
 });
+
+test('会话保持时长：可设到 5 分钟，越界值被服务端拒绝', async () => {
+  resetAuth();
+  const handler = createApiHandler();
+  assert.equal((await call(handler, { method: 'POST', url: '/api/auth/admin/update', body: { newPassword: PASSWORD, enabled: true } })).statusCode, 200);
+  const cookie = sessionCookie(await login(handler, { password: PASSWORD }));
+  const setAge = (sessionMaxAge) => call(handler, { method: 'POST', url: '/api/auth/admin/update', cookie, body: { sessionMaxAge } });
+
+  assert.equal((await setAge(5 * 60 * 1000)).statusCode, 200);
+  assert.equal(json(await call(handler, { url: '/api/auth/admin/config', cookie })).sessionMaxAge, 5 * 60 * 1000);
+  // 5 分钟会话拿到的 Cookie 也是 5 分钟
+  const short = await login(handler, { password: PASSWORD });
+  assert.match(short.headers['Set-Cookie'], /Max-Age=300(;|$)/);
+
+  // NaN / Infinity 经 JSON 会变成 null，到不了服务端，这里只测能真实传输的越界值
+  for (const bad of [0, 1000, 30 * 24 * 3600 * 1000 + 1]) {
+    assert.equal((await setAge(bad)).statusCode, 400, String(bad));
+  }
+  assert.equal(json(await call(handler, { url: '/api/auth/admin/config', cookie })).sessionMaxAge, 5 * 60 * 1000);
+  assert.equal((await setAge(30 * 24 * 3600 * 1000)).statusCode, 200);
+});

@@ -215,14 +215,23 @@ export default function SecurityCenter({
     }
   };
 
+  // 会话时长选项（滑块按档位走，最小 5 分钟）
+  const EXPIRY_OPTIONS = [
+    [300000, '5 分钟'], [900000, '15 分钟'], [1800000, '30 分钟'], [3600000, '1 小时 (高安全)'],
+    [43200000, '12 小时'], [86400000, '24 小时 (推荐)'], [604800000, '7 天 (常用设备)'], [2592000000, '30 天 (长效登录)'],
+  ];
+  const expiryIndex = () => {
+    const v = adminConfig.sessionMaxAge;
+    let best = 0;
+    EXPIRY_OPTIONS.forEach(([ms], i) => { if (Math.abs(ms - v) < Math.abs(EXPIRY_OPTIONS[best][0] - v)) best = i; });
+    return best;
+  };
+
   // Display expiry labels
   const getExpiryLabel = (ms) => {
-    if (ms === 3600000) return '1 小时 (高安全)';
-    if (ms === 43200000) return '12 小时';
-    if (ms === 86400000) return '24 小时 (推荐)';
-    if (ms === 604800000) return '7 天 (常用设备)';
-    if (ms === 2592000000) return '30 天 (长效登录)';
-    return `${Math.round(ms / 3600000)} 小时`;
+    const hit = EXPIRY_OPTIONS.find(([v]) => v === ms);
+    if (hit) return hit[1];
+    return ms < 3600000 ? `${Math.max(1, Math.round(ms / 60000))} 分钟` : `${Math.round(ms / 3600000)} 小时`;
   };
 
   // ── 手势解锁 ──
@@ -462,11 +471,11 @@ export default function SecurityCenter({
           </div>
           <input
             type="range"
-            min="3600000"
-            max="2592000000"
-            step="3600000" // 1 hour step
-            value={adminConfig.sessionMaxAge}
-            onChange={handleExpiryChange}
+            min="0"
+            max={String(EXPIRY_OPTIONS.length - 1)}
+            step="1"
+            value={expiryIndex()}
+            onChange={(e) => handleExpiryChange({ target: { value: EXPIRY_OPTIONS[Number(e.target.value)][0] } })}
             style={{
               width: '100%',
               accentColor: 'var(--accent-purple)',

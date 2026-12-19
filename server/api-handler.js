@@ -287,6 +287,15 @@ function isPathWithin(resolvedPath, resolvedBase) {
 
 // ─── Auth helpers ─────────────────────────────────────────────────────────
 
+// 会话保持时长允许的范围（后台滑块可调，服务端兜底）：5 分钟 ~ 30 天
+const SESSION_MAX_AGE_MIN = 5 * 60 * 1000;
+const SESSION_MAX_AGE_MAX = 30 * 24 * 3600 * 1000;
+function formatDuration(ms) {
+  if (ms < 3600000) return `${Math.round(ms / 60000)} 分钟`;
+  if (ms % 3600000 === 0) return `${ms / 3600000} 小时`;
+  return `${(ms / 3600000).toFixed(1)} 小时`;
+}
+
 const loginRateLimitMap = new Map();
 const LOGIN_RATE_LIMIT = { maxAttempts: 5, windowMs: 60000 };
 
@@ -1275,8 +1284,13 @@ export function createApiHandler() {
           }
 
           if (data.sessionMaxAge !== undefined && typeof data.sessionMaxAge === 'number') {
+            if (!Number.isFinite(data.sessionMaxAge) || data.sessionMaxAge < SESSION_MAX_AGE_MIN || data.sessionMaxAge > SESSION_MAX_AGE_MAX) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: '会话保持时长需在 5 分钟到 30 天之间' }));
+              return;
+            }
             authConfig.sessionMaxAge = data.sessionMaxAge;
-            logEvent(authConfig, `修改会话保持时长为 ${Math.round(data.sessionMaxAge / 3600000)} 小时`, ip);
+            logEvent(authConfig, `修改会话保持时长为 ${formatDuration(data.sessionMaxAge)}`, ip);
           }
 
           saveAuthConfig(authConfig);
