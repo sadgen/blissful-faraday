@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Blissful Faraday — Instagram 浏览同步
 // @namespace    blissful-faraday
-// @version      1.7.0
+// @version      1.7.1
 // @description  正常浏览 Instagram / 抖音时，把看过的媒体自动同步到本地 blissful-faraday 画廊。Instagram：图片+视频、多图秒级提取、JSON 旁听、后台采集桥、增量深采；抖音：aweme JSON 视频直链采集 + 浏览器中继兜底（人像/平铺/账号清单随当前库生效）。
 // @updateURL    https://gallery.example.com:8443/userscripts/blissful-harvest.user.js
 // @downloadURL  https://gallery.example.com:8443/userscripts/blissful-harvest.user.js
@@ -1549,6 +1549,50 @@
     alert(next ? '已开启：服务端直连失败时会用当前浏览器会话拉取视频并中继到画廊' : '已关闭：服务端直连失败时只重试，不做浏览器中继');
   });
 
+  // 「采集开关」：默认关闭——开启后才开始加载（避免随手刷抖音把不想要的视频自动入库）。
+  // 点徽章或脚本菜单可切换，状态存 GM 刷新/重开页面保持。Instagram 分支不受此开关影响。
+  const ENABLED_KEY = 'douyinHarvestEnabled';
+  let douyinEnabled = GM_getValue(ENABLED_KEY, false) === true;
+  // 超过该秒数的视频不采集（默认 1200 = 20 分钟；0=不限）：挡掉长影视解说/直播回放等
+  function maxDurationSec() {
+    const v = parseInt(GM_getValue('douyinMaxDurationSec', 1200), 10);
+    return Number.isFinite(v) && v >= 0 ? v : 1200;
+  }
+  // 作者屏蔽名单（按账号目录名 unique_id/short_id/uid，逗号分隔存 GM）
+  function blockedAuthors() {
+    try {
+      const arr = JSON.parse(GM_getValue('douyinBlockedAuthors', '[]'));
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
+    } catch { return new Set(); }
+  }
+  function toggleDouyinEnabled() {
+    douyinEnabled = !douyinEnabled;
+    GM_setValue(ENABLED_KEY, douyinEnabled);
+    if (douyinEnabled) {
+      scanEmbeddedState();
+      flashBadge('▶ 抖音采集已开启：继续浏览/下滑即开始入库');
+    } else {
+      flashBadge('⏸ 抖音采集已暂停：点徽章或脚本菜单可重新开启');
+    }
+    renderBadge();
+  }
+  GM_registerMenuCommand(douyinEnabled ? '⏸ 暂停抖音采集（当前：采集中）' : '▶ 开启抖音采集（当前：已暂停，开启后才开始加载）', () => {
+    toggleDouyinEnabled();
+    try { location.reload(); } catch { } // 刷新页面：菜单文案/状态同步更新，开启后立即从当前页重新采集
+  });
+  GM_registerMenuCommand('设置抖音最大视频时长（当前 ' + maxDurationSec() + ' 秒，0=不限）', () => {
+    const v = parseInt(prompt('超过多少秒的抖音视频不采集（默认 1200 = 20 分钟；填 0 表示不限时长）：', String(maxDurationSec())), 10);
+    if (Number.isFinite(v) && v >= 0) GM_setValue('douyinMaxDurationSec', v);
+  });
+  GM_registerMenuCommand('屏蔽 / 解除屏蔽抖音作者（当前 ' + ([...blockedAuthors()].join(', ') || '无') + '）', () => {
+    const cur = [...blockedAuthors()].join(',');
+    const v = prompt('填写要屏蔽的作者目录名（抖音号/uid，逗号分隔；留空=不屏蔽）：', cur);
+    if (v === null) return;
+    const list = v.split(/[,，\s]+/).map(s => s.trim()).filter(Boolean).slice(0, 500);
+    GM_setValue('douyinBlockedAuthors', JSON.stringify(list));
+    alert(list.length ? '已屏蔽：' + list.join(', ') : '已清空屏蔽名单');
+  });
+
   // ─── 采集状态 ────────────────────────────────────────────────────────────
   const seenThisSession = new Set();       // aweme_id -> 本会话已处理
   const pendingByUser = new Map();         // username -> Map(awemeId -> item)
@@ -1601,7 +1645,10 @@
     };
     const bitRates = Array.isArray(video.bit_rate) ? video.bit_rate : [];
     const valid = bitRates.filter(b => b && b.play_addr && Array.isArray(b.play_addr.url_list) && b.play_addr.url_list.length);
-    const isH265 = (b) => b && (b.is_h265 === true || b.is_h265 === 1 || (b.play_addr && (b.play_addr.is_h265 === true || b.play_addr.is_h265 === 1)));
+    const isH265 = (b) => b && (
+      b.is_h265 === true || b.is_h265 === 1 || b.is_bytevc1 === true || b.is_bytevc1 === 1 || b.codec_type === 'hevc'
+      || (b.play_addr && (b.play_addr.is_h265 === true || b.play_addr.is_h265 === 1 || b.play_addr.is_bytevc1 === true || b.play_addr.is_bytevc1 === 1))
+    );
     const rank = (b) => (Number(b.bit_rate) || 0) || (Number(b.play_addr && b.play_addr.data_size) || 0);
     const h264 = valid.filter(b => !isH265(b));
     const chosen = (h264.length ? h264 : valid).slice().sort((a, b) => rank(b) - rank(a))[0];
@@ -1617,21 +1664,30 @@
   }
 
   function processAweme(aweme) {
+    if (!douyinEnabled) return 0;
     if (!aweme || typeof aweme !== 'object') return 0;
     const idRaw = aweme.aweme_id;
     if (idRaw === undefined || idRaw === null) return 0;
     const id = String(idRaw).trim();
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return 0;
-    // 跳过直播/回放/广告/没有视频的图文（v1 只收视频；图文需要时另开分支）
-    if (aweme.cell_room || aweme.live_replay_data || aweme.room_id || aweme.raw_ad_data || aweme.is_ads) return 0;
+    // 跳过直播/回放/广告/没有视频的图文（v1 只收视频；图文需要时另开分支）。
+    // live replay 在抖音 web 接口里通常带 live_replay_* 字段，aweme_type 101 也是回放
+    if (aweme.cell_room || aweme.live_replay_data || aweme.room_id || aweme.raw_ad_data || aweme.is_ads
+      || aweme.is_live_replay || aweme.live_replay_reason || aweme.live_replay_id
+      || Number(aweme.aweme_type) === 101) return 0;
     const video = aweme.video;
     if (!video || typeof video !== 'object') return 0;
+    // 超长视频（影视解说/直播回放等）跳过；video.duration 单位毫秒
+    const durMs = Number(video.duration) || Number(aweme.duration) || 0;
+    const maxSec = maxDurationSec();
+    if (maxSec > 0 && durMs > maxSec * 1000) return 0;
     const urls = pickVideoUrls(video);
     if (!urls.length) return 0;
     if (seenThisSession.has(id)) return 0;
     const author = aweme.author || aweme.user || {};
     const username = safeAccountName(author);
     if (!username) return 0;
+    if (blockedAuthors().has(username)) return 0;
 
     seenThisSession.add(id);
     if (!pendingByUser.has(username)) pendingByUser.set(username, new Map());
@@ -1684,6 +1740,7 @@
   }
 
   function handleApiJsonText(text) {
+    if (!douyinEnabled) return;
     if (!text || typeof text !== 'string' || text.length > 20 * 1024 * 1024) return;
     if (text.indexOf('aweme_id') === -1) return;
     try {
@@ -1693,6 +1750,7 @@
   }
 
   function handleApiJsonObj(json) {
+    if (!douyinEnabled) return;
     try {
       if (json && typeof json === 'object') walkAwemes(json, 0, new Set());
     } catch { }
@@ -1760,6 +1818,7 @@
   // ─── 首屏内嵌状态（SSR）：旧版 RENDER_DATA / _ROUTER_DATA ────────────────
   // 部分页面（尤其个人主页首屏）数据直接内嵌在 HTML 里，不走 XHR。
   function scanEmbeddedState() {
+    if (!douyinEnabled) return;
     try {
       document.querySelectorAll('script#RENDER_DATA, script[type="application/json"]').forEach((sc) => {
         const txt = (sc.textContent || '').trim();
@@ -1780,6 +1839,7 @@
 
   // ─── 回传（/api/douyin/harvest）─────────────────────────────────────────
   function flush() {
+    if (!douyinEnabled) return;
     for (const [username, pending] of pendingByUser) {
       if (!pending.size || sendingUsers.has(username)) continue;
       const entries = [];
@@ -1949,7 +2009,9 @@
       if (!document.body) return null;
       badgeEl = document.createElement('div');
       badgeEl.id = 'bf-douyin-badge';
-      badgeEl.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:2147483646;background:rgba(15,18,28,.88);color:#e8e6f0;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:6px 10px;border-radius:10px;border:1px solid rgba(168,85,247,.45);box-shadow:0 2px 10px rgba(0,0,0,.4);pointer-events:none;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      badgeEl.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:2147483646;background:rgba(15,18,28,.88);color:#e8e6f0;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:6px 10px;border-radius:10px;border:1px solid rgba(168,85,247,.45);box-shadow:0 2px 10px rgba(0,0,0,.4);pointer-events:auto;cursor:pointer;user-select:none;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      badgeEl.title = '点击切换抖音采集开关（开启后才开始加载）';
+      badgeEl.addEventListener('click', () => { try { toggleDouyinEnabled(); } catch { } });
       document.body.appendChild(badgeEl);
     } catch { }
     return badgeEl;
@@ -1959,6 +2021,10 @@
     if (flashTimer) return; // 闪报文案优先，勿覆盖
     const el = ensureBadge();
     if (!el) return;
+    if (!douyinEnabled) {
+      el.textContent = '⏸ 抖音同步已暂停（点此开启采集）';
+      return;
+    }
     const parts = [];
     for (const [u, pend] of pendingByUser) {
       const n = pend.size + (inFlightByUser.get(u) || 0);
