@@ -25,14 +25,46 @@ let harvestWinUser = null;
 //   页可见时自动继续）；桥侧会对已开着的同账号标签去重并回报
 //   bf-harvest-result；无桥降级前台新标签。
 // 返回提示文案：让用户立刻知道走的哪条路。
-// 非 Instagram 库（如抖音）没有采集桥/深采，直接新标签打开账号主页，脚本浏览即采。
+// 非 Instagram 库（如抖音）没有采集桥/深采：桌面同样复用 bf_harvest_win 小窗
+// （desktop-faraday 会拦截这个窗口名，改开壳内采集小窗并注入同一份油猴脚本）；
+// 手机/无小窗时打开普通新窗口。
 function openHarvest(username, profileUrl, isIg = true) {
+  // desktop-faraday 壳的采集小窗约定：window.open(..., 'bf_harvest_win') 会被壳拦截并
+  // 改开壳内小窗（注入同一份油猴脚本）；壳里 window.open 返回 null，别再走兜底分支。
+  const isDesktopShell = typeof navigator !== 'undefined' && /\bElectron\//i.test(navigator.userAgent || '');
   if (!isIg) {
     if (!profileUrl) return `@${username} 暂无主页链接（缺少 sec_uid）`;
-    window.open(profileUrl, '_blank', 'noopener');
-    return `已在新标签打开 @${username} 的主页（浏览即自动采集）`;
+    if (isDesktopShell) {
+      window.open(profileUrl, 'bf_harvest_win');
+      return `已在桌面采集小窗打开 @${username}`;
+    }
+    const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const desktopLike = !isMobileUA
+      && typeof window.matchMedia === 'function'
+      && !window.matchMedia('(pointer: coarse)').matches
+      && window.innerWidth >= 768;
+    if (desktopLike) {
+      if (harvestWinRef && !harvestWinRef.closed && harvestWinUser === username) {
+        return `@${username} 已在小窗打开，未重复打开`;
+      }
+      const w = Math.min(460, Math.max(360, Math.round(window.innerWidth * 0.28)));
+      const h = Math.min(760, Math.max(560, Math.round(window.innerHeight * 0.82)));
+      const left = Math.max(0, (window.screen && window.screen.availWidth ? window.screen.availWidth : 1280) - w - 24);
+      const win = window.open(profileUrl, 'bf_harvest_win', `width=${w},height=${h},left=${left},top=56`);
+      if (win) {
+        harvestWinRef = win;
+        harvestWinUser = username;
+        return `已在小窗打开 @${username}（浏览即自动采集；再次点击会复用同一小窗）`;
+      }
+    }
+    const w2 = window.open(profileUrl, 'bf_harvest_win');
+    return w2 ? `已打开 @${username} 的主页（浏览即自动采集）` : `@${username} 主页被弹窗拦截`;
   }
   const url = `https://www.instagram.com/${encodeURIComponent(username)}/`;
+  if (isDesktopShell) {
+    window.open(url, 'bf_harvest_win');
+    return `已在桌面采集小窗打开 @${username}`;
+  }
   // 桌面判定与画廊 App 的 isMobile 同源：UA 是移动端一律不算桌面
   // （部分手机浏览器会报宽视口+精确指针，单看这两项会把手机误进小窗路径）
   const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
