@@ -22,6 +22,10 @@
 
   --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-slow: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* 底部工具栏高度：单行 42px；窗口变窄换行后由 ControlHUD 实时改写，
+     贴着底栏的弹层、角标、图集库底部留白都读它 */
+  --hud-height: 42px;
 }
 
 * {
@@ -490,16 +494,22 @@ html, body, #root, .app-container {
   right: 0;
   z-index: 20;
   width: 100%;
-  height: 42px;
-  padding: 0 12px;
+  min-height: 42px; /* 单行高度；窗口放不下时按分组换行撑高 */
+  padding: 2px 12px;
   transition: var(--transition-smooth);
   display: flex;
   align-items: center;
   gap: 6px;
+  row-gap: 4px;
   border-radius: 0;
   border-bottom: none;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   box-sizing: border-box;
+}
+
+/* 换行成多行时收起分组之间的竖线（行尾不留悬空的分隔线）；只改颜色不改尺寸，宽高不会来回抖 */
+.hud-container.is-wrapped .hud-section {
+  border-right-color: transparent;
 }
 
 .hud-container.hidden {
@@ -548,7 +558,9 @@ html, body, #root, .app-container {
   white-space: nowrap;
 }
 
-@media (max-width: 1200px) {
+/* 带品牌字的整行要 1448px 宽；窗口更窄时先收起品牌字（图标保留），单行能撑到约 1310px，
+   再窄才换行 */
+@media (max-width: 1500px) {
   .hud-brand-text {
     display: none;
   }
@@ -966,6 +978,80 @@ html, body, #root, .app-container {
 @keyframes slideUp {
   from { opacity: 0; transform: translateY(20px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* 九宫格手势盘（内网手势解锁 / 后台设置手势） */
+.pattern-lock {
+  position: relative;
+  width: min(72vw, 250px);
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  /* 画手势时不能被页面滚动/长按菜单抢走 */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: crosshair;
+}
+.pattern-lock.disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.pattern-lock svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.pattern-lock.shake {
+  animation: shake 0.4s ease;
+}
+.pattern-dot-core {
+  fill: rgba(255, 255, 255, 0.16);
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 2;
+  transition: r 0.12s ease, fill 0.12s ease;
+}
+.pattern-dot.selected .pattern-dot-core {
+  fill: #a855f7;
+  stroke: #c084fc;
+}
+.pattern-dot-halo {
+  fill: none;
+  stroke: rgba(168, 85, 247, 0.45);
+  stroke-width: 6;
+}
+.pattern-trail {
+  fill: none;
+  stroke: rgba(168, 85, 247, 0.75);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 6px rgba(168, 85, 247, 0.55));
+}
+/* 登录页 / 安全中心里「手势 ↔ 密码」的切换与提示 */
+.login-switch {
+  background: none;
+  border: none;
+  color: var(--accent-purple, #a855f7);
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: var(--transition-smooth);
+}
+.login-switch:hover {
+  background: rgba(139, 92, 246, 0.12);
+}
+.login-switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pattern-hint {
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--text-secondary, #9ca3af);
+  min-height: 1.2em;
 }
 
 /* iOS style Toggle Switch */

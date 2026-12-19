@@ -28,7 +28,8 @@ const projectRoot = path.resolve(__dirname, '..');
 // ─── Persistent scan-dir and auth config ──────────────────────────────────
 
 const SCAN_DIR_CONFIG_PATH = path.join(projectRoot, '.scan-directory.json');
-const AUTH_CONFIG_PATH     = path.join(projectRoot, '.auth-config.json');
+// 环境变量可把认证配置指到别处（自动化测试用临时文件，不碰仓库里的真实配置）
+const AUTH_CONFIG_PATH     = process.env.BLISSFUL_AUTH_CONFIG || path.join(projectRoot, '.auth-config.json');
 
 function loadScanDir() {
   try {
@@ -346,6 +347,41 @@ function hashPassword(password) {
 function logEvent(config, event, ip, details = '') {
   config.accessLogs.unshift({ timestamp: Date.now(), event, ip, details });
   saveAuthConfig(config);
+}
+
+// ─── 手势（九宫格）登录 ────────────────────────────────────────────────────
+// 与密码并列的第二凭据，只存 bcrypt 哈希（auth config 的 patternHash）。
+// 强度远低于密码（4 个点以上的手势总共约 39 万种，人画的更好猜），所以只对内网直连开放：
+// 经反代进来的请求（带 X-Forwarded-For / X-Real-IP）或对端不是内网地址时，仍然必须用密码。
+
+const PATTERN_MIN_NODES = 4;
+const PATTERN_MAX_NODES = 9;
+
+/** 合法手势：4~9 个不重复的 0..8 整数（九宫格行优先编号）。返回比较串（如 "0-1-4-7"），不合法返回 null */
+function normalizePattern(pattern) {
+  if (!Array.isArray(pattern) || pattern.length < PATTERN_MIN_NODES || pattern.length > PATTERN_MAX_NODES) return null;
+  const seen = new Set();
+  for (const p of pattern) {
+    if (!Number.isInteger(p) || p < 0 || p > 8 || seen.has(p)) return null;
+    seen.add(p);
+  }
+  return pattern.join('-');
+}
+
+function isPrivateIp(ip) {
+  const s = String(ip || '').trim().replace(/^::ffff:/i, '');
+  if (s === '::1') return true;
+  const m = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+}
+
+/** 内网直连 = 对端是内网地址，且没经过反代。判定故意从严：只要带了转发头就不算 */
+function isLanDirectRequest(req) {
+  if (req.headers['x-forwarded-for'] || req.headers['x-real-ip']) return false;
+  return isPrivateIp(req.socket && req.socket.remoteAddress);
 }
 
 function parseCookies(cookieHeader) {
@@ -869,7 +905,12 @@ export function createApiHandler() {
     if (url.pathname === '/api/auth/status') {
       const session = getSession(req, authConfig);
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ enabled: authConfig.enabled, authenticated: session !== null }));
+      // patternAllowed：这位客户端能否用手势登录（已设手势 + 密码保护开着 + 内网直连）
+      res.end(JSON.stringify({
+        enabled: authConfig.enabled,
+        authenticated: session !== null,
+        patternAllowed: !!(authConfig.enabled && authConfig.patternHash && isLanDirectRequest(req)),
+      }));
       return;
     }
 
@@ -893,17 +934,46 @@ export function createApiHandler() {
             res.end(JSON.stringify({ success: true, message: 'Password protection is disabled.' }));
             return;
           }
-          if (authConfig.passwordHash && bcrypt.compareSync(data.password || '', authConfig.passwordHash)) {
+          // 建会话 + 下发 Cookie（密码登录与手势登录共用）
+          const establishSession = (event) => {
             const token = crypto.randomBytes(32).toString('hex');
             const expiresAt = Date.now() + authConfig.sessionMaxAge;
             authConfig.sessions.push({ token, ip, userAgent, expiresAt, loginTime: Date.now() });
-            logEvent(authConfig, '登录成功', ip, userAgent);
+            logEvent(authConfig, event, ip, userAgent);
             const maxAgeSec = Math.floor(authConfig.sessionMaxAge / 1000);
             res.writeHead(200, {
               'Set-Cookie': `bf_session=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${maxAgeSec}`,
               'Content-Type': 'application/json',
             });
             res.end(JSON.stringify({ success: true }));
+          };
+
+          // 手势登录：{ pattern: [0, 1, 4, 7] }，只对内网直连开放
+          if (data.pattern !== undefined) {
+            const patternKey = normalizePattern(data.pattern);
+            if (!patternKey) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: '手势格式不正确：至少连 4 个点且不能重复' }));
+              return;
+            }
+            if (!isLanDirectRequest(req)) {
+              logEvent(authConfig, '登录失败 (非内网直连，手势登录已拒绝)', ip, userAgent);
+              res.writeHead(403, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: '手势登录仅限内网，请使用密码' }));
+              return;
+            }
+            if (authConfig.patternHash && bcrypt.compareSync(patternKey, authConfig.patternHash)) {
+              establishSession('手势登录成功');
+            } else {
+              logEvent(authConfig, '登录失败 (手势错误)', ip, userAgent);
+              res.writeHead(401, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: '手势不正确' }));
+            }
+            return;
+          }
+
+          if (authConfig.passwordHash && bcrypt.compareSync(data.password || '', authConfig.passwordHash)) {
+            establishSession('登录成功');
           } else {
             logEvent(authConfig, '登录失败 (密码错误)', ip, userAgent);
             res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -948,6 +1018,7 @@ export function createApiHandler() {
           enabled: authConfig.enabled, sessionMaxAge: authConfig.sessionMaxAge,
           sessions: safeSessions, accessLogs: authConfig.accessLogs || [],
           hasPassword: !!authConfig.passwordHash,
+          hasPattern: !!authConfig.patternHash,
         }));
       } catch (err) {
         console.error('[Auth API Config Error]', err);
@@ -967,6 +1038,26 @@ export function createApiHandler() {
           const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '127.0.0.1';
           if (authConfig.enabled && !requireAuth(req, res, authConfig)) return;
 
+          // 手势先校验再落盘：不合法或密码不对时，这一趟什么都不改（与改密码同款，已有密码时必须出示当前密码——
+          // 只有知道密码的人才能加登录凭据）
+          let patternKey = null;
+          if (data.newPattern !== undefined) {
+            patternKey = normalizePattern(data.newPattern);
+            if (!patternKey) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: '手势至少连 4 个点且不能重复' }));
+              return;
+            }
+            if (authConfig.enabled && authConfig.passwordHash &&
+              !bcrypt.compareSync(data.oldPassword || '', authConfig.passwordHash)) {
+              res.writeHead(403, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: '密码验证失败，无法设置手势' }));
+              return;
+            }
+          }
+
+          // 设过手势却从没设过密码时，那个手势只可能是防护没开时被人偷设的——首次设密码顺手清掉
+          const firstTimePassword = data.newPassword && !authConfig.passwordHash;
           if (data.newPassword) {
             if (authConfig.enabled && authConfig.passwordHash) {
               if (!bcrypt.compareSync(data.oldPassword || '', authConfig.passwordHash)) {
@@ -981,6 +1072,17 @@ export function createApiHandler() {
               ? authConfig.sessions.filter(s => s.token === currentSession.token)
               : [];
             logEvent(authConfig, '修改了管理员密码', ip);
+            if (firstTimePassword) delete authConfig.patternHash;
+          }
+
+          if (patternKey) {
+            authConfig.patternHash = bcrypt.hashSync(patternKey, 10);
+            logEvent(authConfig, '设置了内网手势解锁', ip);
+          }
+
+          if (data.clearPattern === true) {
+            delete authConfig.patternHash;
+            logEvent(authConfig, '清除了内网手势解锁', ip);
           }
 
           if (data.enabled !== undefined) {

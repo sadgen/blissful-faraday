@@ -199,11 +199,14 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [authStatusChecked, setAuthStatusChecked] = useState(false);
   const [authError, setAuthError] = useState('');
+  // 这位客户端能否用手势登录（已设手势 + 内网直连），随 /api/auth/status 一起下发
+  const [patternAllowed, setPatternAllowed] = useState(false);
 
   const checkAuthStatus = useCallback(async () => {
     try {
       const data = await safeFetchJSON('/api/auth/status');
       setIsAuthenticated(!data.enabled || data.authenticated);
+      setPatternAllowed(!!data.patternAllowed);
     } catch (err) {
       if (err.isStaticFallback) {
         console.info('Backend security service is unavailable (static hosting mode). Defaulting to unauthenticated access.');
@@ -1130,7 +1133,7 @@ export default function App() {
   }
 
   if (!isAuthenticated) {
-    return <LoginOverlay onLoginSuccess={() => { setIsAuthenticated(true); checkAuthStatus(); }} />;
+    return <LoginOverlay patternAllowed={patternAllowed} onLoginSuccess={() => { setIsAuthenticated(true); checkAuthStatus(); }} />;
   }
 
   // Render loading screen

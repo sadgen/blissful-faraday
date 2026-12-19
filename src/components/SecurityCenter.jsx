@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { 
   Shield, Key, Users, ScrollText, Lock, Unlock, 
-  Smartphone, Laptop, RefreshCw, Trash2, LogOut, CheckCircle, AlertCircle 
+  Smartphone, Laptop, RefreshCw, Trash2, LogOut, CheckCircle, AlertCircle, Grid3x3
 } from 'lucide-react';
+import PatternLock from './PatternLock';
 
 export default function SecurityCenter({
   adminConfig,
@@ -20,6 +21,14 @@ export default function SecurityCenter({
   const [pwdSuccess, setPwdSuccess] = useState('');
   const [isSubmittingPwd, setIsSubmittingPwd] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
+
+  // 手势解锁：画两遍确认后提交；已有密码时还要出示原密码
+  const [patternPwd, setPatternPwd] = useState('');
+  const [patternStage, setPatternStage] = useState('first'); // first = 画新手势；confirm = 再画一遍确认
+  const [patternFirst, setPatternFirst] = useState(null);
+  const [patternMsg, setPatternMsg] = useState('');
+  const [isSavingPattern, setIsSavingPattern] = useState(false);
+  const [patternShake, setPatternShake] = useState(false);
 
   // Terminal scroll helper
   const terminalRef = useRef(null);
@@ -216,6 +225,65 @@ export default function SecurityCenter({
     return `${Math.round(ms / 3600000)} 小时`;
   };
 
+  // ── 手势解锁 ──
+  const restartPatternFlow = (msg = '') => {
+    setPatternStage('first');
+    setPatternFirst(null);
+    setPatternMsg(msg);
+  };
+
+  const flashPatternError = (msg) => {
+    setPatternMsg(msg);
+    setPatternShake(true);
+    setTimeout(() => setPatternShake(false), 450);
+  };
+
+  const handlePatternDrawn = async (nodes) => {
+    if (isSavingPattern) return;
+    if (patternStage === 'first') {
+      setPatternFirst(nodes);
+      setPatternStage('confirm');
+      setPatternMsg('');
+      return;
+    }
+    if (nodes.join('-') !== patternFirst.join('-')) {
+      flashPatternError('两次手势不一致，请重新画');
+      setPatternStage('first');
+      setPatternFirst(null);
+      return;
+    }
+    if (adminConfig.hasPassword && !patternPwd) {
+      flashPatternError('请先在上方输入原访问密码');
+      setPatternStage('first');
+      setPatternFirst(null);
+      return;
+    }
+    try {
+      setIsSavingPattern(true);
+      await onUpdateConfig({ oldPassword: patternPwd, newPattern: nodes });
+      setPwdSuccess(adminConfig.hasPattern ? '手势已更换。' : '手势已设置：内网直连时可以直接画手势解锁。');
+      setPatternPwd('');
+      restartPatternFlow();
+    } catch (err) {
+      flashPatternError(err.message || '设置手势失败');
+      setPatternStage('first');
+      setPatternFirst(null);
+    } finally {
+      setIsSavingPattern(false);
+    }
+  };
+
+  const handleClearPattern = async () => {
+    setPwdError('');
+    setPwdSuccess('');
+    try {
+      await onUpdateConfig({ clearPattern: true });
+      setPwdSuccess('已清除手势，内网也需要用密码登录。');
+    } catch (err) {
+      setPwdError(err.message || '清除手势失败');
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       
@@ -318,6 +386,65 @@ export default function SecurityCenter({
             {isSubmittingPwd ? '正在更新加密...' : (adminConfig.hasPassword ? '确认修改密码' : '设置密码并启用防护')}
           </button>
         </form>
+      </div>
+
+      {/* 2.5 内网手势解锁 */}
+      <div className="security-card">
+        <h4 className="security-card-title">
+          <Grid3x3 size={14} />
+          内网手势解锁 {adminConfig.hasPattern ? '· 已设置' : '· 未设置'}
+        </h4>
+        <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+          在内网直连时可以画手势代替输密码；从公网域名进来仍然必须用密码。
+          手势远比密码好猜，请画得长一些、别太规整。
+        </span>
+
+        {adminConfig.hasPassword && (
+          <input
+            type="password"
+            className="glass-input"
+            value={patternPwd}
+            onChange={(e) => setPatternPwd(e.target.value)}
+            placeholder="原访问密码（设置/更换手势需验证）"
+            style={{ width: '100%', fontSize: '0.75rem', padding: '6px 10px' }}
+            autoComplete="current-password"
+          />
+        )}
+
+        <PatternLock
+          key={patternStage}
+          onComplete={handlePatternDrawn}
+          onIncomplete={() => flashPatternError('至少连 4 个点，请重新画')}
+          shake={patternShake}
+          disabled={isSavingPattern}
+        />
+
+        <div className="pattern-hint">
+          {isSavingPattern ? '正在保存...' : (patternStage === 'first' ? '画出手势（至少连 4 个点）' : '再画一次确认')}
+        </div>
+
+        {patternMsg && (
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            color: '#f87171', fontSize: '0.72rem', padding: '6px 10px',
+            background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: 8
+          }}>
+            <AlertCircle size={13} style={{ flexShrink: 0 }} />
+            <span>{patternMsg}</span>
+          </div>
+        )}
+
+        {adminConfig.hasPattern && (
+          <button
+            type="button"
+            onClick={handleClearPattern}
+            className="glass-button"
+            style={{ fontSize: '0.72rem', padding: '6px 12px', justifyContent: 'center', color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.2)' }}
+          >
+            <Trash2 size={12} />
+            清除手势
+          </button>
+        )}
       </div>
 
       {/* 3. Session Expiry Slider */}
