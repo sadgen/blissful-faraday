@@ -63,6 +63,28 @@ export default function ControlHUD({
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const moreRef = useRef(null);
   const moreBtnRef = useRef(null);
+  const barRef = useRef(null);
+
+  // 底栏放不下会换行撑高：把实际高度写到 --hud-height（贴着底栏的弹层、角标、图集库留白都读它），
+  // 并在换成多行时给底栏打 is-wrapped（收起分组之间的竖线）
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const sync = () => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      el.classList.toggle('is-wrapped', h > 44);
+      document.documentElement.style.setProperty('--hud-height', `${h}px`);
+    };
+    sync();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener('resize', sync);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', sync);
+      document.documentElement.style.removeProperty('--hud-height');
+    };
+  }, []);
 
   // 点击面板外部关闭弹层（排除按钮本身，防止 mousedown 与 click 冲突）
   useEffect(() => {
@@ -95,8 +117,8 @@ export default function ControlHUD({
 
   return (
     <>
-      {/* Main Control Bar - Full width at bottom (常驻自适应单行显示) */}
-      <div className="glass-panel hud-container">
+      {/* Main Control Bar - Full width at bottom (常驻；窗口放不下时按分组换行) */}
+      <div ref={barRef} className="glass-panel hud-container">
         {/* Brand / Status Info */}
         <div className="hud-section hud-section-compact hud-brand-section">
           <div className="hud-title-brand" style={{ fontSize: '0.85rem' }}>
@@ -462,7 +484,7 @@ export default function ControlHUD({
           className="glass-panel"
           style={{
             position: 'fixed',
-            bottom: 50,
+            bottom: 'calc(var(--hud-height) + 8px)',
             left: '50%',
             transform: 'translateX(-50%)',
             width: 330,
@@ -509,7 +531,7 @@ export default function ControlHUD({
           className="glass-panel"
           style={{
             position: 'fixed',
-            bottom: 50,
+            bottom: 'calc(var(--hud-height) + 8px)',
             right: 20,
             width: 275,
             zIndex: 100,

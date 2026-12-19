@@ -519,7 +519,7 @@ export default function AccountList({
       {toast && (
         <div
           style={{
-            position: 'fixed', bottom: 84, left: '50%', transform: 'translateX(-50%)',
+            position: 'fixed', bottom: 'calc(var(--hud-height) + 42px)', left: '50%', transform: 'translateX(-50%)',
             zIndex: 1200, maxWidth: '86vw',
             background: 'rgba(20,20,28,.92)', color: '#e8e6f0',
             border: '1px solid rgba(168,85,247,0.5)', borderRadius: 12,
