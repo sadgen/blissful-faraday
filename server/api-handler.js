@@ -685,6 +685,76 @@ function removePostFiles(manifest, filenames) {
   return changed;
 }
 
+// ─── 删除墓碑（库根 .deleted.json）─────────────────────────────────────────
+// 真正落盘删除后记录已删的帖子 ID / 文件名：之后 harvest 再遇到同一帖子/文件
+// 直接跳过，不再重新下载（删了就是删了）。墓碑放库根（不放账号目录）：账号
+// 目录被删空一起移除也不影响墓碑；只存 ID/文件名字符串，体积极小。
+const tombstoneCache = new Map(); // rootDir -> { mtimeMs, data: { posts:{id:ts}, files:{name:ts} } }
+
+function loadTombstoneData(rootDir) {
+  const key = path.resolve(rootDir);
+  const p = path.join(key, '.deleted.json');
+  try {
+    const st = fs.statSync(p);
+    const cached = tombstoneCache.get(key);
+    if (cached && cached.mtimeMs === st.mtimeMs) return cached.data;
+    const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const data = {
+      version: 1,
+      updatedAt: Number.isFinite(d && d.updatedAt) ? d.updatedAt : 0,
+      posts: (d && d.posts && typeof d.posts === 'object' && !Array.isArray(d.posts)) ? d.posts : {},
+      files: (d && d.files && typeof d.files === 'object' && !Array.isArray(d.files)) ? d.files : {},
+    };
+    tombstoneCache.set(key, { mtimeMs: st.mtimeMs, data });
+    return data;
+  } catch {
+    const cached = tombstoneCache.get(key);
+    return cached ? cached.data : { version: 1, updatedAt: 0, posts: {}, files: {} };
+  }
+}
+
+// 删除墓碑命中：帖子 ID 或文件名任一命中即视为已删除过
+function isTombstoned(rootDir, postId, filename) {
+  const d = loadTombstoneData(rootDir);
+  if (postId && Object.prototype.hasOwnProperty.call(d.posts, String(postId))) return true;
+  if (filename && Object.prototype.hasOwnProperty.call(d.files, String(filename))) return true;
+  return false;
+}
+
+// 写入删除墓碑（原子写；只在新增条目时落盘）
+function addTombstones(rootDir, postIds, filenames) {
+  try {
+    const key = path.resolve(rootDir);
+    const prev = loadTombstoneData(key);
+    const data = {
+      version: 1,
+      updatedAt: prev.updatedAt || 0,
+      posts: { ...(prev.posts || {}) },
+      files: { ...(prev.files || {}) },
+    };
+    const now = Date.now();
+    let added = 0;
+    for (const id of (postIds || [])) {
+      if (typeof id === 'string' && id && !data.posts[id]) { data.posts[id] = now; added++; }
+      else if (typeof id === 'number' && Number.isFinite(id) && !data.posts[String(id)]) { data.posts[String(id)] = now; added++; }
+    }
+    for (const f of (filenames || [])) {
+      if (typeof f === 'string' && f && !data.files[f]) { data.files[f] = now; added++; }
+    }
+    if (!added) return;
+    data.updatedAt = now;
+    fs.mkdirSync(key, { recursive: true });
+    const p = path.join(key, '.deleted.json');
+    const tmp = `${p}.${process.pid}x${Math.random().toString(36).slice(2, 8)}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmp, p);
+    try { const st = fs.statSync(p); tombstoneCache.set(key, { mtimeMs: st.mtimeMs, data }); } catch {}
+    console.log(`[Tombstone] 已记录 ${added} 条（帖子 ${(postIds || []).filter(Boolean).length} · 文件 ${(filenames || []).filter(Boolean).length}）@ ${key}`);
+  } catch (err) {
+    console.warn('[Tombstone] 写入失败:', err.message);
+  }
+}
+
 // ─── 帖子级虚拟图集（`username::postId`）──────────────────────────────────
 // 带 manifest 的 IG 账号在 /api/collections 里展开为一个个帖子条目，画廊的
 // 每个窗口播一个帖子；文件仍在账号目录平铺，复合名只在 API 层解析。
@@ -1880,6 +1950,11 @@ export function createApiHandler() {
               if (d && d.posts && typeof d.posts === 'object' && !Array.isArray(d.posts)) manifest = d;
             }
           } catch {}
+          // 记录被删文件原来所属的帖子（删完若该帖已空 → 记帖子墓碑；否则只记文件墓碑）
+          let deletedPostId = null;
+          for (const [pid, p] of Object.entries(manifest.posts || {})) {
+            if (p && Array.isArray(p.media) && p.media.includes(filename)) { deletedPostId = pid; break; }
+          }
           if (removePostFiles(manifest, [filename])) {
             try {
               manifest.updatedAt = Date.now();
@@ -1899,6 +1974,10 @@ export function createApiHandler() {
             if (fs.existsSync(accountDir)) fs.rmSync(accountDir, { recursive: true, force: true });
             folderDeleted = true;
           }
+          // 删除墓碑：文件总是记；若所属帖子已被删空，连同帖子 ID 一起记（防重下）
+          addTombstones(scanRoot,
+            deletedPostId && !manifest.posts[deletedPostId] ? [deletedPostId] : [],
+            [filename]);
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ success: true, folderDeleted, remainingCount: remaining.length, deletedFile: filename }));
           return;
@@ -1943,6 +2022,8 @@ export function createApiHandler() {
             if (fs.existsSync(accountDir)) fs.rmSync(accountDir, { recursive: true, force: true });
             folderDeleted = true;
           }
+          // 删除墓碑：整帖删除 → 记帖子 ID + 该帖全部文件名（防重下）
+          addTombstones(scanRoot, [postId], Array.isArray(post.media) ? post.media : []);
           console.log(`[Delete] 帖子删除 @${username}/${postId}: 文件 ${deletedCount}/${post.media.length}`);
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ success: true, folderDeleted, remainingCount: remaining.length, deletedPost: postId, deletedCount }));
@@ -2296,7 +2377,7 @@ export function createApiHandler() {
           }
 
           fs.mkdirSync(targetDir, { recursive: true });
-          let downloaded = 0, skipped = 0, failed = 0;
+          let downloaded = 0, skipped = 0, failed = 0, tombstoned = 0;
           const videoPrefixSet = new Set();
           const failedUrls = [];
           const recordedMedia = []; // [{ post, filename }] → 归并进 .posts.json
@@ -2311,6 +2392,13 @@ export function createApiHandler() {
               if (/\/t51\.2885-19\//.test(item.url)) { skipped++; continue; }
               const base = harvestFilename(item.url, item.type);
               if (!base) { failed++; failedUrls.push(item.url); continue; }
+              // 删除墓碑：命中已删帖子/文件 → 跳过（不重下、不回写 manifest）
+              const tombPost = sanitizePostMeta(item.post);
+              if (isTombstoned(INSTAGRAM_SCRAPE_DIR, tombPost && tombPost.id, base)) {
+                tombstoned++;
+                skipped++;
+                continue;
+              }
               const finalPath0 = path.join(targetDir, base);
               if (fs.existsSync(finalPath0)) {
                 skipped++;
@@ -2401,9 +2489,9 @@ export function createApiHandler() {
             }
           } catch {}
 
-          console.log(`[Harvest] @${username}: 成功 ${downloaded} · 跳过 ${skipped} · 失败 ${failed} / 共 ${items.length} · 带帖 ${items.filter(it => it && it.post && typeof it.post.id === 'string').length}`);
+          console.log(`[Harvest] @${username}: 成功 ${downloaded} · 跳过 ${skipped}${tombstoned ? `（含已删 ${tombstoned}）` : ''} · 失败 ${failed} / 共 ${items.length} · 带帖 ${items.filter(it => it && it.post && typeof it.post.id === 'string').length}`);
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: true, username, downloaded, skipped, failed, failedUrls, total: items.length }));
+          res.end(JSON.stringify({ success: true, username, downloaded, skipped, tombstoned, failed, failedUrls, total: items.length }));
         } catch (err) {
           res.writeHead(500, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: err.message }));
@@ -2465,6 +2553,14 @@ export function createApiHandler() {
           }
           const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 24);
           const finalPath = path.join(targetDir, `${hash}${ext}`);
+          // 删除墓碑：命中已删帖子/文件 → 跳过（不重下）
+          const tombBlobPost = data.post && typeof data.post === 'object' ? sanitizePostMeta(data.post) : null;
+          if (isTombstoned(INSTAGRAM_SCRAPE_DIR, tombBlobPost && tombBlobPost.id, path.basename(finalPath))) {
+            console.log(`[Harvest-Blob] @${username}: 已删墓碑命中，跳过 (${path.basename(finalPath)})`);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: true, username, downloaded: 0, skipped: 1, tombstoned: 1 }));
+            return;
+          }
           // 帖子归属写进 manifest（与 harvest 路由同一套内联读改写）
           const recordBlobPost = () => {
             const manifestPath = path.join(targetDir, '.posts.json');
@@ -2563,7 +2659,7 @@ export function createApiHandler() {
           }
 
           fs.mkdirSync(targetDir, { recursive: true });
-          let downloaded = 0, skipped = 0, failed = 0;
+          let downloaded = 0, skipped = 0, failed = 0, tombstoned = 0;
           const failedUrls = [];
           const recordedMedia = []; // [{ post, filename }] → 归并进 .posts.json
           const downloadOpts = {
@@ -2586,6 +2682,12 @@ export function createApiHandler() {
                 ? `${post.id}.mp4`
                 : harvestFilename(item.url || candidates[0], 'video');
               if (!base) { failed++; failedUrls.push(item.url || candidates[0]); continue; }
+              // 删除墓碑：命中已删帖子/文件 → 跳过（不重下、不回写 manifest）
+              if (isTombstoned(DOUYIN_SCRAPE_DIR, post && post.id, base)) {
+                tombstoned++;
+                skipped++;
+                continue;
+              }
               const finalPath0 = path.join(targetDir, base);
               if (fs.existsSync(finalPath0)) {
                 skipped++;
@@ -2660,9 +2762,9 @@ export function createApiHandler() {
           // 账号元数据（sec_uid → 抖音主页链接；nickname → 画廊显示名）
           upsertCollectionInfo(targetDir, username, data.account, 'douyin', 'douyin-browser-harvest');
 
-          console.log(`[Harvest-DY] @${username}: 成功 ${downloaded} · 跳过 ${skipped} · 失败 ${failed} / 共 ${items.length} · 带帖 ${items.filter(it => it && it.post && (typeof it.post.id === 'string' || typeof it.post.id === 'number')).length}`);
+          console.log(`[Harvest-DY] @${username}: 成功 ${downloaded} · 跳过 ${skipped}${tombstoned ? `（含已删 ${tombstoned}）` : ''} · 失败 ${failed} / 共 ${items.length} · 带帖 ${items.filter(it => it && it.post && (typeof it.post.id === 'string' || typeof it.post.id === 'number')).length}`);
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: true, username, downloaded, skipped, failed, failedUrls, total: items.length }));
+          res.end(JSON.stringify({ success: true, username, downloaded, skipped, tombstoned, failed, failedUrls, total: items.length }));
         } catch (err) {
           res.writeHead(500, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: err.message }));
@@ -2726,6 +2828,13 @@ export function createApiHandler() {
           const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 24);
           const base = (post && /^[A-Za-z0-9_-]{1,64}$/.test(post.id)) ? `${post.id}${ext}` : `${hash}${ext}`;
           const finalPath = path.join(targetDir, base);
+          // 删除墓碑：命中已删帖子/文件 → 跳过（不重下）
+          if (isTombstoned(DOUYIN_SCRAPE_DIR, post && post.id, base)) {
+            console.log(`[Harvest-DY-Blob] @${username}: 已删墓碑命中，跳过 (${base})`);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: true, username, downloaded: 0, skipped: 1, tombstoned: 1 }));
+            return;
+          }
 
           const recordBlobPost = () => {
             if (!post) return;
