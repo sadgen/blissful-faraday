@@ -138,6 +138,15 @@ export default function MobileControlSheet({
   const [confirmReset, setConfirmReset] = React.useState(false);
   const [isResetting, setIsResetting] = React.useState(false);
   const [resetError, setResetError] = React.useState('');
+  const [libraries, setLibraries] = React.useState([]);
+
+  React.useEffect(() => {
+    let alive = true;
+    fetch('/api/libraries').then(r => (r.ok ? r.json() : null)).then(d => {
+      if (alive && d && Array.isArray(d.libraries)) setLibraries(d.libraries);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   React.useEffect(() => {
     function handleClickOutside(event) {
@@ -343,7 +352,7 @@ export default function MobileControlSheet({
                 >
                   <LayoutGrid size={16} /> 打开平铺检视
                 </button>
-                <div className="mobile-sheet-hint">平铺查看 Instagram 库的全部图片（不含扫描目录里的其它图集），支持快速缩放与人像纠偏</div>
+                <div className="mobile-sheet-hint">平铺查看当前图库的全部图片（跟随当前扫描目录的库），支持快速缩放与人像纠偏</div>
               </div>
             </div>
           )}
@@ -472,15 +481,15 @@ export default function MobileControlSheet({
                   </div>
                 </div>
                 <div className="mobile-sheet-hint">
-                  发布按帖子时间，下载按落盘时间；开启发布范围后，没有发布时间的普通图集会隐藏。人像筛选只对 Instagram 图集生效，其它图集默认全部按人像计
+                  发布按帖子时间，下载按落盘时间；开启发布范围后，没有发布时间的普通图集会隐藏。人像筛选只对开启人像识别的库（Instagram/抖音）生效，其它图集默认全部按人像计
                 </div>
               </Card>
 
-              {/* Instagram 账号过滤（懒挂载：抽屉打开才请求账号清单） */}
+              {/* 账号过滤（懒挂载：抽屉打开才请求账号清单；抖音/IG 按当前库） */}
               {isOpen && (
                 <div className="mobile-sheet-section">
                   <div className="mobile-sheet-card-head">
-                    <div className="mobile-sheet-card-title"><Instagram size={15} /> Instagram 账号</div>
+                    <div className="mobile-sheet-card-title"><Instagram size={15} /> 账号</div>
                     <span className="mobile-sheet-value">
                       {accountFilter.length ? `已选 ${accountFilter.length} 个` : '全部账号'}
                     </span>
@@ -522,7 +531,7 @@ export default function MobileControlSheet({
                       value={inputScanDir}
                       onChange={(e) => setInputScanDir(e.target.value)}
                       className="mobile-text-input"
-                      placeholder="输入服务器上的目录路径"
+                      placeholder="输入服务器上的目录路径（支持 ~/...）"
                       aria-label="扫描目录路径"
                     />
                     {directoryHistory.length > 0 && (
@@ -588,6 +597,25 @@ export default function MobileControlSheet({
                           </div>
                         ))}
                       </div>
+                    </div>
+                  )}
+
+                  {libraries.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, margin: '2px 0 8px' }}>
+                      <span className="mobile-sheet-hint" style={{ margin: 0 }}>库快捷填入:</span>
+                      {libraries.map(lib => (
+                        <button
+                          key={lib.id}
+                          type="button"
+                          className="mobile-chip"
+                          onClick={() => setInputScanDir(lib.root)}
+                          disabled={!lib.exists}
+                          style={{ opacity: lib.exists ? 1 : 0.45 }}
+                          title={lib.exists ? lib.root : `${lib.root} 不存在`}
+                        >
+                          {lib.label} 库
+                        </button>
+                      ))}
                     </div>
                   )}
 

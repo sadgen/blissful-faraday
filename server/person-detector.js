@@ -33,7 +33,6 @@ let session = null;
 let inputW = 640, inputH = 640;
 let ready = false;
 let initPromise = null;
-let rootDir = null;
 
 const metaCache = new Map(); // dir -> { mtimeMs, media }
 const pendingKeys = new Set();
@@ -355,11 +354,19 @@ export async function backfill(dir) {
 }
 
 // 启动入口：init + 延迟触发存量补齐（等服务稳定后开始，不抢启动资源）
-export function start(root) {
-  rootDir = root;
+// roots 可为单个目录或目录数组（多库时逐库补存量，互不影响）
+export function start(roots) {
+  const list = (Array.isArray(roots) ? roots : [roots]).filter(r => typeof r === 'string' && r);
   setTimeout(() => {
-    init().then((ok) => {
-      if (ok && rootDir) backfill(rootDir);
+    init().then(async (ok) => {
+      if (!ok) return;
+      for (const root of list) {
+        try {
+          await backfill(root);
+        } catch (err) {
+          console.warn('[Person] 存量补齐失败:', root, err.message);
+        }
+      }
     });
   }, 10000);
 }

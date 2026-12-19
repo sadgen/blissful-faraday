@@ -16,6 +16,8 @@ export default function MediaGridView({
   const [tileSize, setTileSize] = useState(110); // 网格单元宽度 px (支持 60 ~ 280)
   const [togglingMap, setTogglingMap] = useState(new Set()); // 正在翻转的文件 key
   const [hoveredKey, setHoveredKey] = useState(null); // 鼠标当前悬停预览的视频 key（单例播放）
+  const [library, setLibrary] = useState(null); // 当前扫描目录所属库（null=普通目录）
+  const [personDetected, setPersonDetected] = useState(true); // 当前库是否开启人像识别
 
   const offsetRef = useRef(0);
   const loadingRef = useRef(false);
@@ -52,6 +54,8 @@ export default function MediaGridView({
       const newItems = Array.isArray(data.items) ? data.items : [];
       setTotal(data.total || 0);
       setHasMore(data.hasMore || false);
+      setLibrary(data.library || null);
+      setPersonDetected(data.personDetected !== false);
       offsetRef.current += newItems.length;
 
       setItems(prev => isReset ? newItems : [...prev, ...newItems]);
@@ -161,7 +165,7 @@ export default function MediaGridView({
         {/* 左侧：标题与状态摘要 */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{ fontSize: '0.95rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 6, color: '#fff' }}>
-            <span>🖼️ Instagram 图片平铺检视</span>
+            <span>🖼️ {library ? `${library.label} ` : ''}图片平铺检视</span>
             <span style={{ fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--text-muted)' }}>
               （共 {total} 项 · 已载入 {items.length}）
             </span>
@@ -169,6 +173,7 @@ export default function MediaGridView({
 
           {/* 筛选标签提示 */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.7rem' }}>
+            {personDetected && (
             <span style={{
               padding: '2px 8px', borderRadius: 4,
               background: personFilter === '1' ? 'rgba(168, 85, 247, 0.2)' : (personFilter === '0' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.06)'),
@@ -177,6 +182,7 @@ export default function MediaGridView({
             }}>
               人像: {personFilter === '1' ? '只看人像' : (personFilter === '0' ? '只看非人像' : '全部')}
             </span>
+            )}
 
             {accountsParam && (
               <span style={{
@@ -322,8 +328,8 @@ export default function MediaGridView({
                   cursor: 'pointer',
                   boxSizing: 'border-box',
                 }}
-                onClick={(e) => handleTogglePerson(item, e)}
-                title={`@${item.account || item.collection} / ${item.name}\n当前状态: ${isP ? '人像' : (isNP ? '非人像' : '未识别')}${item.manual ? '（手动纠偏）' : ''} (置信度: ${item.s ?? '—'})\n${item.isVideo ? '鼠标悬停可静音预览视频\n' : ''}点击一键翻转人像/非人像`}
+                onClick={personDetected ? (e) => handleTogglePerson(item, e) : undefined}
+                title={`@${item.account || item.collection} / ${item.name}\n当前状态: ${isP ? '人像' : (isNP ? '非人像' : '未识别')}${item.manual ? '（手动纠偏）' : ''} (置信度: ${item.s ?? '—'})\n${item.isVideo ? '鼠标悬停可静音预览视频\n' : ''}${personDetected ? '点击一键翻转人像/非人像' : '当前库未开启人像识别'}`}
               >
                 {/* 媒体内容：100% 原始色彩全开，无任何滤镜或透明度遮罩 */}
                 {item.isVideo && isHovered ? (
@@ -376,7 +382,8 @@ export default function MediaGridView({
                   </div>
                 )}
 
-                {/* 人像状态角标（点击直接翻转） */}
+                {/* 人像状态角标（点击直接翻转；当前库未开启人像识别时不显示） */}
+                {personDetected && (
                 <div
                   onClick={(e) => handleTogglePerson(item, e)}
                   style={{
@@ -403,6 +410,7 @@ export default function MediaGridView({
                   )}
                   {item.manual && <span style={{ color: '#fef08a', fontSize: '8px' }}>★</span>}
                 </div>
+                )}
 
                 {/* 账号水印（卡片稍大时显示） */}
                 {tileSize >= 130 && (
@@ -432,7 +440,7 @@ export default function MediaGridView({
           {loading ? (
             <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <RefreshCw size={14} className="opencode-spin" />
-              正在加载 Instagram 图片...
+              正在加载图片...
             </span>
           ) : hasMore ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

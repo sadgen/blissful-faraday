@@ -378,7 +378,7 @@ export default function ControlHUD({
           </select>
         </div>
 
-        {/* 5. Instagram 账号多选 */}
+        {/* 5. 账号多选（按当前扫描目录所属库显示账号清单） */}
         <div className="hud-section hud-section-compact">
           <span className="hud-label" style={{ display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', fontSize: '0.62rem' }}>
             <Instagram size={11} /> 账号
@@ -416,7 +416,7 @@ export default function ControlHUD({
           <button
             className="glass-button"
             onClick={onOpenGridView}
-            title="进入 Instagram 图片平铺检视工作台（自适应缩放、肉眼定位与快速纠偏；仅覆盖 Instagram 库）"
+            title="进入图片平铺检视工作台（自适应缩放、肉眼定位与快速纠偏；覆盖当前扫描目录的库）"
             style={{
               padding: '4px 9px',
               background: 'rgba(168, 85, 247, 0.18)',
@@ -499,7 +499,7 @@ export default function ControlHUD({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
               <Instagram size={13} style={{ color: '#a855f7' }} />
-              Instagram 账号选择
+              账号选择
             </span>
             <button
               type="button"

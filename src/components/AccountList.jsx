@@ -25,7 +25,13 @@ let harvestWinUser = null;
 //   页可见时自动继续）；桥侧会对已开着的同账号标签去重并回报
 //   bf-harvest-result；无桥降级前台新标签。
 // 返回提示文案：让用户立刻知道走的哪条路。
-function openHarvest(username) {
+// 非 Instagram 库（如抖音）没有采集桥/深采，直接新标签打开账号主页，脚本浏览即采。
+function openHarvest(username, profileUrl, isIg = true) {
+  if (!isIg) {
+    if (!profileUrl) return `@${username} 暂无主页链接（缺少 sec_uid）`;
+    window.open(profileUrl, '_blank', 'noopener');
+    return `已在新标签打开 @${username} 的主页（浏览即自动采集）`;
+  }
   const url = `https://www.instagram.com/${encodeURIComponent(username)}/`;
   // 桌面判定与画廊 App 的 isMobile 同源：UA 是移动端一律不算桌面
   // （部分手机浏览器会报宽视口+精确指针，单看这两项会把手机误进小窗路径）
@@ -99,11 +105,12 @@ function closeAllHarvestPages() {
 }
 
 /**
- * Instagram 账号清单（桌面 HUD 弹层与手机控制抽屉共用）。
- * 从 /api/instagram/accounts 拉取账号（帖子数/最近更新），支持按
+ * 账号清单（桌面 HUD 弹层与手机控制抽屉共用；按当前扫描目录所属库显示）。
+ * 从 /api/instagram/accounts 拉取账号（帖子数/最近更新/平台主页链接），支持按
  * 更新时间或帖子数排序；账号行带多选框，勾选（可多选）后仅播放
- * 勾选账号的帖子；已选账号下方附 Instagram 主页直达链接。
- * 普通文件夹不涉及此组件。
+ * 勾选账号的帖子；已选账号下方附当前库的主页直达链接。
+ * 切换扫描目录到另一个库（Instagram / 抖音）时由接口返回的 library 决定
+ * 平台链接与采集路径；普通图集目录返回空清单（显示提示）。
  */
 export default function AccountList({
   accountFilter = [],
@@ -115,12 +122,15 @@ export default function AccountList({
   maxHeight = 300,
 }) {
   const [accounts, setAccounts] = useState([]);
+  const [library, setLibrary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [sortKey, setSortKey] = useState('recent'); // 'recent' | 'posts'
   const [toast, setToast] = useState('');
   const toastTimerRef = useRef(null);
   const [deepScanMax, setDeepScanMax] = useState(readDeepScanMaxPages);
+  const isIg = !library || library.id === 'instagram';
+  const platformLabel = library ? library.label : '';
 
   // 挂载时向油猴桥推一次当前设置（脚本重装/更新后打开画廊即恢复同步）
   useEffect(() => { pushDeepScanConfig(readDeepScanMaxPages()); }, []);
@@ -169,6 +179,7 @@ export default function AccountList({
       const res = await fetch('/api/instagram/accounts');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      setLibrary(data.library || null);
       setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
     } catch (err) {
       setError(err.message || '加载失败');
@@ -192,6 +203,18 @@ export default function AccountList({
 
   const rowMinHeight = dense ? 34 : 46;
   const checkboxSize = dense ? 13 : 15;
+  const profileByUser = {};
+  for (const a of accounts) {
+    if (a && a.profileUrl) profileByUser[a.username] = a.profileUrl;
+  }
+
+  if (!loading && !error && !library) {
+    return (
+      <div style={{ fontSize: dense ? '0.65rem' : '0.75rem', color: 'var(--text-muted)', padding: '8px 4px', lineHeight: 1.5 }}>
+        当前扫描目录是普通图集目录，暂无账号清单。切到 Instagram 库或抖音库后可用。
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
@@ -337,12 +360,15 @@ export default function AccountList({
           </span>
         ) : sorted.length === 0 ? (
           <span style={{ fontSize: dense ? '0.65rem' : '0.75rem', color: 'var(--text-muted)', padding: '8px 4px', lineHeight: 1.5 }}>
-            暂无 Instagram 账号。通过油猴脚本在 Instagram 页面采集后，账号会出现在这里。
+            {platformLabel
+              ? `暂无 ${platformLabel} 账号。通过油猴脚本在 ${platformLabel} 页面采集后，账号会出现在这里。`
+              : '暂无账号。'}
           </span>
         ) : (
           sorted.map(acc => {
             const active = selected.includes(acc.username);
             const updated = Math.max(acc.latestPostTs ? acc.latestPostTs * 1000 : 0, acc.mtime || 0);
+            const hasManifest = acc.hasManifest !== false && (acc.hasManifest || acc.postCount > 0);
             return (
               <button
                 key={acc.username}
@@ -394,16 +420,24 @@ export default function AccountList({
                   </div>
                   <div style={{ fontSize: dense ? '0.55rem' : '0.65rem', color: 'var(--text-muted)' }}>
                     {relativeTime(updated)}
-                    {acc.unsortedCount > 0 ? ` · 未归类 ${acc.unsortedCount}` : ''}
+                    {hasManifest && acc.unsortedCount > 0 ? ` · 未归类 ${acc.unsortedCount}` : ''}
                   </div>
                 </div>
                 <div style={{ flexShrink: 0, textAlign: 'right', lineHeight: 1.3 }}>
-                  <div style={{ fontSize: dense ? '0.65rem' : '0.75rem', color: 'var(--accent-purple)', fontWeight: 700 }}>
-                    {acc.postCount} 帖
-                  </div>
-                  <div style={{ fontSize: dense ? '0.55rem' : '0.65rem', color: 'var(--text-muted)' }}>
-                    {acc.mediaCount} 文件
-                  </div>
+                  {hasManifest ? (
+                    <>
+                      <div style={{ fontSize: dense ? '0.65rem' : '0.75rem', color: 'var(--accent-purple)', fontWeight: 700 }}>
+                        {acc.postCount} 帖
+                      </div>
+                      <div style={{ fontSize: dense ? '0.55rem' : '0.65rem', color: 'var(--text-muted)' }}>
+                        {acc.mediaCount} 文件
+                      </div>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: dense ? '0.65rem' : '0.75rem', color: 'var(--accent-purple)', fontWeight: 700 }}>
+                      {acc.mediaCount} 文件
+                    </div>
+                  )}
                 </div>
               </button>
             );
@@ -411,7 +445,8 @@ export default function AccountList({
         )}
       </div>
 
-      {/* 增量深采最大页数（同步给油猴脚本；0=不限，翻到已采集帖子或主页底部才停） */}
+      {/* 增量深采最大页数（仅 Instagram 油猴脚本支持；0=不限，翻到已采集帖子或主页底部才停） */}
+      {isIg && (
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
         <span
           title="增量深采（首屏有新内容时自动往下翻页采集）的最大页数；0=不限制，整批均已采集或翻到主页底部才停。改动经油猴脚本桥实时同步，Instagram 页即刻生效"
@@ -442,14 +477,16 @@ export default function AccountList({
           ))}
         </div>
       </div>
+      )}
 
-      {/* 已选账号的 Instagram 主页直达链接 */}
+      {/* 已选账号的主页直达链接（按当前库平台拼链接） */}
       {selected.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ fontSize: dense ? '0.6rem' : '0.68rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, flex: 1 }}>
-              <Instagram size={dense ? 10 : 12} /> 已选账号主页（⬇ = 后台采集）
+              <Instagram size={dense ? 10 : 12} /> 已选账号主页（⬇ = {isIg ? '后台采集' : '打开主页'}）
             </span>
+            {isIg && (
             <button
               type="button"
               onClick={() => { const m = closeAllHarvestPages(); if (m) showToast(m); }}
@@ -469,34 +506,47 @@ export default function AccountList({
               <X size={dense ? 9 : 11} />
               关闭采集页
             </button>
+            )}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-            {selected.map(u => (
+            {selected.map(u => {
+              const profileUrl = profileByUser[u] || (isIg ? `https://www.instagram.com/${encodeURIComponent(u)}/` : null);
+              const pillStyle = {
+                display: 'inline-flex', alignItems: 'center', gap: 4,
+                background: 'rgba(168, 85, 247, 0.14)',
+                border: '1px solid rgba(168, 85, 247, 0.4)',
+                color: '#d8b4fe',
+                fontSize: dense ? '0.6rem' : '0.7rem',
+                padding: dense ? '3px 7px' : '4px 9px',
+                borderRadius: 12,
+                textDecoration: 'none',
+                cursor: 'pointer',
+              };
+              return (
               <span key={u} style={{ display: 'inline-flex', alignItems: 'stretch', gap: 3 }}>
-                <a
-                  href={`https://www.instagram.com/${encodeURIComponent(u)}/`}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  title={`打开 @${u} 的 Instagram 主页（Ctrl/中键点击=后台标签页）`}
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 4,
-                    background: 'rgba(168, 85, 247, 0.14)',
-                    border: '1px solid rgba(168, 85, 247, 0.4)',
-                    color: '#d8b4fe',
-                    fontSize: dense ? '0.6rem' : '0.7rem',
-                    padding: dense ? '3px 7px' : '4px 9px',
-                    borderRadius: 12,
-                    textDecoration: 'none',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <Instagram size={dense ? 10 : 12} />
-                  @{u} ↗
-                </a>
+                {profileUrl ? (
+                  <a
+                    href={profileUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    title={`打开 @${u} 的${platformLabel || ''}主页（Ctrl/中键点击=后台标签页）`}
+                    style={pillStyle}
+                  >
+                    <Instagram size={dense ? 10 : 12} />
+                    @{u} ↗
+                  </a>
+                ) : (
+                  <span style={pillStyle} title={`@${u} 暂无主页链接`}>
+                    <Instagram size={dense ? 10 : 12} />
+                    @{u}
+                  </span>
+                )}
                 <button
                   type="button"
-                  onClick={() => showToast(openHarvest(u))}
-                  title={`采集 @${u}：桌面=独立小窗（可见即自动深采）；手机=后台标签采首屏（深采需切到该标签页）。若手机点击前台打开了，说明还未装/更新油猴脚本`}
+                  onClick={() => showToast(openHarvest(u, profileByUser[u], isIg))}
+                  title={isIg
+                    ? `采集 @${u}：桌面=独立小窗（可见即自动深采）；手机=后台标签采首屏（深采需切到该标签页）。若手机点击前台打开了，说明还未装/更新油猴脚本`
+                    : `打开 @${u} 的主页（浏览时脚本自动采集）`}
                   style={{
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                     background: 'rgba(168, 85, 247, 0.14)',
@@ -510,7 +560,8 @@ export default function AccountList({
                   <Download size={dense ? 10 : 12} />
                 </button>
               </span>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

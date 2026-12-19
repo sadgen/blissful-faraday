@@ -97,8 +97,17 @@ export default function DesktopPlaybackControls({
 }) {
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
   const [isGridViewOpen, setIsGridViewOpen] = React.useState(false);
+  const [libraries, setLibraries] = React.useState([]);
   const historyRef = useRef(null);
   const [activeTab, setActiveTab] = React.useState('storage');
+  // 快捷填入各库根路径（Instagram / 抖音）：设置面板打开时拉一次配置
+  React.useEffect(() => {
+    let alive = true;
+    fetch('/api/libraries').then(r => (r.ok ? r.json() : null)).then(d => {
+      if (alive && d && Array.isArray(d.libraries)) setLibraries(d.libraries);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   React.useEffect(() => {
     function handleClickOutside(event) {
       if (historyRef.current && !historyRef.current.contains(event.target)) {
@@ -253,7 +262,7 @@ export default function DesktopPlaybackControls({
                     className="glass-input"
                     value={inputScanDir}
                     onChange={(e) => setInputScanDir(e.target.value)}
-                    placeholder="例如: D:/Photos/Vacation"
+                    placeholder="例如: /home/sadgen/Pictures/instagram-scraped（支持 ~/...）"
                     style={{ flex: 1, fontSize: '0.85rem' }}
                     required
                   />
@@ -326,6 +335,24 @@ export default function DesktopPlaybackControls({
                 <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', display: 'block', marginTop: 6, lineHeight: 1.4 }}>
                   * 默认扫描项目内的 <code>resources/</code> 目录。您可以指定本地电脑上的任何文件夹，系统会自动扫描该目录下包含图片的<strong>一级子目录</strong>，作为不同的播放"图片集"。
                 </span>
+                {libraries.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 8 }}>
+                    <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>库快捷填入（点保存后切换）:</span>
+                    {libraries.map(lib => (
+                      <button
+                        key={lib.id}
+                        type="button"
+                        className="glass-button"
+                        onClick={() => setInputScanDir(lib.root)}
+                        disabled={!lib.exists}
+                        title={lib.exists ? `填入 ${lib.label} 库路径：${lib.root}` : `${lib.root} 不存在（先在服务器上创建目录）`}
+                        style={{ fontSize: '0.65rem', padding: '2px 9px', opacity: lib.exists ? 1 : 0.45 }}
+                      >
+                        {lib.label} 库
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {dirError && (
