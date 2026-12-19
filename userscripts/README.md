@@ -87,3 +87,40 @@ Ctrl/中键点击胶囊手动后台打开。
 - 仅限个人自用。批量自动化采集违反 IG 服务条款，本方案的请求量与真人浏览一致；
   v1.4.0 内置的增量深采自带停止条件（首屏含已采集即不翻/遇已采集即停/页数上限/
   到底即停），请求量始终与"看完新内容"相当，请勿再叠加无节制的外部自动滚动
+
+---
+
+# 抖音浏览同步（油猴脚本）
+
+`blissful-douyin.user.js`：正常刷抖音网页版（`www.douyin.com`）时，把页面自己加载出的
+**视频**（aweme JSON 里的官方 play_addr 直链）自动同步到本地画廊的**抖音库**
+（`~/Pictures/douyin-scraped/{账号}/`，与 Instagram 库分开存放）。
+
+## 工作原理
+
+- 在 `document-start` 旁听抖音页面自己发出的 `/aweme/v1/*` fetch/XHR 响应
+  （主页作品、视频详情、推荐流、搜索等），外加首屏内嵌 `RENDER_DATA` /
+  `_ROUTER_DATA`；**不产生任何额外抖音请求，也不自己算 a_bogus 签名**。
+- 每个 `aweme_id` 作为帖子 ID 与文件名（`{aweme_id}.mp4`）——换签名/换 CDN 节点
+  仍去重到同一文件；`desc` / `create_time` 写入 `.posts.json` 的 caption/发帖时间。
+- 账号目录名取 `author.unique_id`（空/非法时退 `short_id`/`uid`），
+  `sec_uid`/`nickname` 写进 `.collection-info.json` 供画廊拼抖音主页链接。
+- 视频优先取 `video.bit_rate[]` 里最高码率的 H.264 档的 `play_addr.url_list`
+  全部候选地址回传；服务端按候选顺序直连下载（Referer `https://www.douyin.com/`）。
+- 服务端直连失败时（部分 CDN 节点/风控），脚本自动兜底：用浏览器会话
+  `GM_xmlhttpRequest` 拉回视频字节，base64 中继到 `/api/douyin/harvest-blob`。
+- 直播/回放/广告/无视频的图文跳过（v1 只收视频）。
+
+## 使用
+
+1. 浏览器安装 ScriptCat / Tampermonkey 后，直接打开画廊脚本直链安装：
+   `https://gallery.example.com:8443/userscripts/blissful-douyin.user.js`
+   （内置 `@updateURL`/`@downloadURL`，画廊升级时自动更新）。
+2. 打开画廊并登录一次（回传需要会话 cookie）。
+3. 在画廊设置 → 存储 → 扫描目录里点「抖音库」快捷填入（`~/Pictures/douyin-scraped`）
+   并保存，即切到抖音库；切回「Instagram 库」同理。
+4. 打开 `www.douyin.com` 正常浏览，左下角出现 `📥 抖音同步` 徽章即在工作；
+   刷到的视频秒级回传入库。画廊账号面板可勾选账号过滤、一键打开抖音主页。
+5. 在抖音库下，人像识别/平铺检视/账号清单/帖子展开与 Instagram 库同款
+   （每库独立，互不影响）。
+
