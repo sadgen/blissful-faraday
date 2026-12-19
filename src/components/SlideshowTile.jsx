@@ -79,7 +79,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
         if (!cancelled) { setPersonMeta({}); setPersonDetected(true); }
       });
     if (fixedCollection && !inspectMetadata) return () => { cancelled = true; };
-    if (!fixedCollection) fetch(`/api/collection/info?collection=${encodeURIComponent(currentCollName)}`)
+    if (!fixedCollection || inspectMetadata) fetch(`/api/collection/info?collection=${encodeURIComponent(currentCollName)}`)
       .then(res => res.json())
       .then(data => {
         if (!cancelled) setCollectionInfo(data);
@@ -737,13 +737,24 @@ const SlideshowTile = forwardRef(function SlideshowTile({
               {(() => {
                 const igAccount = accountOf(currentCollName);
                 const handle = collectionInfo?.username || igAccount || currentCollName || '选择图片集';
-                const displayName = !fixedCollection && collectionInfo?.full_name ? collectionInfo.full_name : '';
-                const label = fixedCollection ? prettyCollectionName(currentCollName) : (displayName || `@${handle}`);
+                const displayName = collectionInfo?.full_name || '';
+                const pretty = prettyCollectionName(currentCollName);
+                const label = displayName || (fixedCollection ? pretty : `@${handle}`);
+                const rest = (fixedCollection && displayName && igAccount) ? pretty.replace(`@${igAccount}`, '') : '';
+                const content = (
+                  <>
+                    {label}{displayName && (
+                      <span style={{ fontWeight: 'normal', color: 'var(--text-muted)', marginLeft: 6, fontSize: '0.65rem' }}>
+                        @{handle}
+                      </span>
+                    )}{rest}
+                  </>
+                );
                 // 仅复合图集（user::postId）提供"固定本窗口只看该账号"点击入口；普通文件夹保持纯文本
                 if (!igAccount || typeof onSelectAccount !== 'function') {
                   return (
                     <span style={{ fontSize: '0.8rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {label}
+                      {content}
                     </span>
                   );
                 }
@@ -762,11 +773,7 @@ const SlideshowTile = forwardRef(function SlideshowTile({
                       color: isPinned ? '#d8b4fe' : 'inherit',
                     }}
                   >
-                    {label}{displayName && (
-                      <span style={{ fontWeight: 'normal', color: 'var(--text-muted)', marginLeft: 6, fontSize: '0.65rem' }}>
-                        @{handle}
-                      </span>
-                    )}{isPinned ? ' 📌' : ''}
+                    {content}{isPinned ? ' 📌' : ''}
                   </span>
                 );
               })()}

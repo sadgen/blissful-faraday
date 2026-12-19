@@ -99,7 +99,8 @@ const MobileSlideshowCard = forwardRef(function MobileSlideshowCard({
     };
   }, []);
 
-  const loadCollectionDetails = !fixedCollection || showOverlay;
+  // 固定卡片（图集库）也直接拉 collection info：标题/徽章要显示账号昵称（响应很小）
+  const loadCollectionDetails = true;
   // Fetch collection info (username + full_name) & person meta
   useEffect(() => {
     if (!currentCollName) {
